@@ -1,0 +1,134 @@
+{
+  "scope": "本机同一账号关卡目录（含 UpgradeBackup）。每个文件均单独启动 Release 服务，通过回环 TCP 握手收取目录和 1017 并与该文件逐条核对。",
+  "online_reference": "1073741888 对照在线 S2C_1017_34；只有该关卡包含在线样本比对。",
+  "files": {
+    "1073741843\\1073741843.gil": {
+      "objects": 6,
+      "links": 0
+    },
+    "1073741846\\1073741846.gil": {
+      "objects": 70,
+      "links": 22
+    },
+    "1073741854\\1073741854.gil": {
+      "objects": 156,
+      "links": 189
+    },
+    "1073741855\\1073741855.gil": {
+      "objects": 156,
+      "links": 189
+    },
+    "1073741858\\1073741858.gil": {
+      "objects": 6,
+      "links": 0
+    },
+    "1073741859\\1073741859.gil": {
+      "objects": 160,
+      "links": 189
+    },
+    "1073741865\\1073741865.gil": {
+      "objects": 2,
+      "links": 1
+    },
+    "1073741866\\1073741866.gil": {
+      "objects": 3,
+      "links": 3
+    },
+    "1073741868\\1073741868.gil": {
+      "objects": 2,
+      "links": 1
+    },
+    "1073741869\\1073741869.gil": {
+      "objects": 2,
+      "links": 0
+    },
+    "1073741870\\1073741870.gil": {
+      "objects": 2,
+      "links": 0
+    },
+    "1073741871\\1073741871.gil": {
+      "objects": 2,
+      "links": 2
+    },
+    "1073741872\\1073741872.gil": {
+      "objects": 2,
+      "links": 0
+    },
+    "1073741876\\1073741876.gil": {
+      "objects": 2,
+      "links": 0
+    },
+    "1073741878\\1073741878.gil": {
+      "objects": 2,
+      "links": 0
+    },
+    "1073741880\\1073741880.gil": {
+      "objects": 2,
+      "links": 0
+    },
+    "1073741881\\1073741881.gil": {
+      "objects": 216,
+      "links": 41
+    },
+    "1073741882\\1073741882.gil": {
+      "objects": 3,
+      "links": 2
+    },
+    "1073741883\\1073741883.gil": {
+      "objects": 2,
+      "links": 7
+    },
+    "1073741884\\1073741884.gil": {
+      "objects": 158,
+      "links": 164
+    },
+    "1073741886\\1073741886.gil": {
+      "objects": 158,
+      "links": 165
+    },
+    "1073741888\\1073741888.gil": {
+      "objects": 158,
+      "links": 165,
+      "model_verified": 156,
+      "f1_exact_online": 151,
+      "f3_exact_online": 158,
+      "attachment_component_exact_online": 158
+    },
+    "1073741890\\1073741890.gil": {
+      "objects": 158,
+      "links": 165
+    },
+    "1073741892\\1073741892.gil": {
+      "objects": 2,
+      "links": 0
+    },
+    "1073741893\\1073741893.gil": {
+      "objects": 2,
+      "links": 0
+    },
+    "UpgradeBackup\\1073741843.gil": {
+      "objects": 6,
+      "links": 0
+    },
+    "UpgradeBackup\\1073741846.gil": {
+      "objects": 70,
+      "links": 22
+    },
+    "UpgradeBackup\\1073741854.gil": {
+      "objects": 156,
+      "links": 189
+    },
+    "UpgradeBackup\\1073741855.gil": {
+      "objects": 156,
+      "links": 189
+    },
+    "UpgradeBackup\\1073741856.gil": {
+      "objects": 12,
+      "links": 2
+    },
+    "UpgradeBackup\\1073741857.gil": {
+      "objects": 16,
+      "links": 5
+    }
+  }
+}

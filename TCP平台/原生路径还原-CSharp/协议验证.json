@@ -1,0 +1,12 @@
+{
+  "1073741888": {
+    "connections": 2,
+    "compared_frames_per_connection": 56,
+    "heartbeat": true
+  },
+  "1073741890": {
+    "connections": 2,
+    "compared_frames_per_connection": 56,
+    "heartbeat": true
+  }
+}

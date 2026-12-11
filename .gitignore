@@ -1,0 +1,42 @@
+# Build outputs
+bin/
+obj/
+__pycache__/
+*.py[cod]
+*.dll
+*.pdb
+*.exe
+
+# Local runtime, editor, logs and generated data
+编辑器/
+运行环境/
+运行日志/
+数据/
+示例/
+文件清单.json
+*.comments.json
+*.gil
+*.gia
+TCP平台/版本备份/
+TCP平台/知识库/
+TCP平台/本体原生代码-7.2/
+TCP平台/读写验证-r3/
+
+# Extracted game catalogs
+*.pb
+*.tsv
+EntityCatalog.tsv
+
+# Local media cache and temporary files
+media/
+*.tmp
+*.log
+
+# Secrets
+.env
+*.secret
+*.pfx
+
+# OS
+.DS_Store
+Thumbs.db

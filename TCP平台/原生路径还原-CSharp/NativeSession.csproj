@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+    <EmbeddedResource Include="EntityCatalog.tsv" LogicalName="EntityCatalog.tsv" />
+    <EmbeddedResource Include="BaseCatalog.pb" LogicalName="BaseCatalog.pb" />
+    <EmbeddedResource Include="OfficialObjects.pb" LogicalName="OfficialObjects.pb" />
+    <None Update="LuaCompiler/BeyondLuaSyntax.dll" Link="BeyondLuaSyntax.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

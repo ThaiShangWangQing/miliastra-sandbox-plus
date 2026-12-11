@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+    <RollForward>Major</RollForward>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NuGetAudit>false</NuGetAudit>
+    <AssemblyName>OfflineCanvas</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="HookRouter\**" />
+    <Compile Include="../原生路径还原-CSharp/EditorCompatibility.cs" Link="EditorCompatibility.cs" />
+    <Compile Include="../原生路径还原-CSharp/ValidationRow.cs" Link="ValidationRow.cs" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <Resource Include="Icons/Arrange.png" />
+    <None Update="editor-profile.json" CopyToOutputDirectory="PreserveNewest" />
+    <KnownFrameworkReference Update="@(KnownFrameworkReference)" TargetingPackVersion="8.0.30" />
+  </ItemGroup>
+</Project>

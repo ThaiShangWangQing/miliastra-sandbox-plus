@@ -1,0 +1,159 @@
+[CmdletBinding()]
+param(
+    [string]$LevelFile,
+    [ValidateRange(1,65535)][int]$Port = 14893,
+    [string]$Uid,
+    [string]$LevelId,
+    [switch]$ListLevels,
+    [switch]$Example,
+    [string]$LogDirectory,
+    [switch]$TraceSession=$true,
+    [string]$Editor
+)
+$ErrorActionPreference = 'Stop'
+$bundle = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+if (!(Test-Path -LiteralPath (Join-Path $bundle '编辑器\BeyondEditor.exe'))) {
+    $bundle = Join-Path $bundle '离线沙箱'
+}
+if (!$Editor) { $Editor=Join-Path $bundle '编辑器\BeyondEditor.exe' }
+if ($Example -and ($Uid -or $LevelFile -or $LevelId)) {throw '-Example 需要单独使用'}
+if ($LevelFile -and $LevelId) {throw '请使用关卡路径或关卡编号之一'}
+$sample=Join-Path $bundle '示例\1\Beyond_Local_Save_Level\1073741843\1073741843.gil'
+function Select-IndexRow($rows,$label,$display) {
+    if ($rows.Count -eq 1) { return $rows[0] }
+    for($i=0;$i -lt $rows.Count;$i++){ Write-Host ("[{0}] {1}" -f ($i+1),(& $display $rows[$i])) }
+    $answer=Read-Host "选择$label（输入序号）"
+    $choice=0
+    if (![int]::TryParse($answer,[ref]$choice) -or $choice -lt 1 -or $choice -gt $rows.Count){throw '选择无效'}
+    return $rows[$choice-1]
+}
+if ($Example) { $LevelFile=$sample }
+if (!$LevelFile -or $ListLevels) {
+    $index=& (Join-Path $bundle '运行环境\Python\python.exe') -I -X utf8 -B (Join-Path $PSScriptRoot '..\MCP\level_index.py')
+    if ($LASTEXITCODE){throw '关卡索引读取失败'}
+    $accounts=@(($index|ConvertFrom-Json).accounts | Where-Object { !$Uid -or $_.uid -eq $Uid })
+    if ($ListLevels) {
+        foreach($account in $accounts){
+            if(!$account.levels.Count){[pscustomobject]@{Uid=$account.uid;LevelId='';Name='（无关卡）';LevelFile=''}}
+            foreach($row in $account.levels){[pscustomobject]@{Uid=$account.uid;LevelId=$row.levelId;Name=$row.name;LevelFile=$row.levelPath}}
+        }
+        return
+    }
+    $usable=@($accounts | Where-Object { $_.levels.Count -gt 0 })
+    if (!$usable.Count) {
+        if($Uid -or $LevelId){throw '所选账号没有匹配的关卡'}
+        Write-Host '未找到本机真机关卡，打开随包示例。'
+        $LevelFile=$sample
+    } else {
+        $account=Select-IndexRow $usable '玩家账号' {param($a)"UID $($a.uid)  ($($a.levels.Count) 个关卡)"}
+        $rows=@($account.levels|Where-Object { !$LevelId -or $_.levelId -eq $LevelId })
+        if(!$rows.Count){throw '该账号没有此关卡'}
+        $entry=Select-IndexRow $rows '关卡' {param($l)"$($l.name)  [$($l.levelId)]"}
+        $LevelFile=$entry.levelPath
+        $Uid=$account.uid
+    }
+}
+if(!$LogDirectory){$LogDirectory=Join-Path $bundle '运行日志'}
+$LogDirectory=[IO.Directory]::CreateDirectory($LogDirectory).FullName
+$portableDotnet = Join-Path $bundle '运行环境\dotnet'
+if (Test-Path -LiteralPath $portableDotnet) { $env:DOTNET_ROOT_X64=$portableDotnet; $env:DOTNET_ROOT=$portableDotnet }
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\运行环境\Python\python.exe')) { $env:BEYOND_MCP_DATA=Join-Path $bundle '数据' }
+$LevelFile = (Get-Item -LiteralPath $LevelFile).FullName
+$Editor = (Get-Item -LiteralPath $Editor).FullName
+$serviceExe = (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'bin\r3.20\NativeSession.exe')).FullName
+$match = [regex]::Match($LevelFile,'\\([0-9]+)\\Beyond_Local_Save_Level\\',[Text.RegularExpressions.RegexOptions]::IgnoreCase)
+if ($Uid -and $match.Success -and $Uid -ne $match.Groups[1].Value){throw '指定 UID 与存档所在账号不一致'}
+if (!$Uid) {
+    if ($match.Success) { $Uid = $match.Groups[1].Value } else { $Uid='1' }
+}
+if ($Uid -notmatch '^[0-9]+$') { throw 'Uid 必须是数字。' }
+$listener = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+$service = $null
+if ($listener) {
+    $existing = Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)"
+    if ($existing.ExecutablePath -ne $serviceExe -or $existing.CommandLine.IndexOf(('"' + $LevelFile + '"'),[StringComparison]::OrdinalIgnoreCase) -lt 0) {
+        throw "端口 $Port 已被其他服务或关卡占用。"
+    }
+    $service = Get-Process -Id $existing.ProcessId
+}
+function Get-EditorConnection {
+    param([int]$ServiceId)
+    $peers = @(Get-NetTCPConnection -RemoteAddress 127.0.0.1 -RemotePort $Port -State Established -ErrorAction SilentlyContinue)
+    foreach ($peer in $peers) {
+        $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($peer.OwningProcess)"
+        if ($p.ExecutablePath -eq $Editor -and $p.CommandLine -match "(?i)-sourcepid\s+$ServiceId(?:\s|$)") { return $p.ProcessId }
+    }
+}
+function Connect-EditorLifetime {
+    param([int]$ServiceId, [int]$EditorId)
+    $worker = Get-Process -Id $EditorId
+    $ticks = $worker.StartTime.ToUniversalTime().Ticks
+    $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', "NativeSession.Editor.$ServiceId", [IO.Pipes.PipeDirection]::InOut)
+    try {
+        $pipe.Connect(5000)
+        $bytes = [Text.Encoding]::ASCII.GetBytes(("{0} {1}" -f $EditorId,$ticks) + [char]10)
+        $pipe.Write($bytes, 0, $bytes.Length)
+        $pipe.Flush()
+        $reader = [IO.StreamReader]::new($pipe, [Text.Encoding]::ASCII)
+        try {
+            $ack = $reader.ReadLineAsync()
+            if (!$ack.Wait(5000) -or $ack.Result -ne 'OK') { throw 'TCP 平台未确认编辑器退出联动。' }
+        } finally { $reader.Dispose() }
+    } finally { $pipe.Dispose(); $worker.Dispose() }
+    Write-Output "已连接 127.0.0.1:$Port  TCP PID $ServiceId  WPF PID $EditorId  $LevelFile（退出编辑器将自动关闭此服务）"
+}
+$runningEditor = Get-CimInstance Win32_Process -Filter "Name='BeyondEditor.exe'" | Where-Object ExecutablePath -eq $Editor
+if ($runningEditor) {
+    if ($service) {
+        $connected = Get-EditorConnection $service.Id
+        if ($connected) { Connect-EditorLifetime $service.Id $connected; return }
+    }
+    throw '请先在已打开的 WPF 编辑器保存并关闭窗口，再运行本命令。'
+}
+$startedHere = !$service
+try {
+    if ($startedHere) {
+        $hostStart=[Diagnostics.ProcessStartInfo]::new()
+        $hostStart.FileName=$serviceExe
+        $hostStart.Arguments='"'+$LevelFile+'" '+$Port+' --publish-port'
+        $hostStart.UseShellExecute=$false
+        $hostStart.CreateNoWindow=$true
+        $hostStart.EnvironmentVariables['BEYOND_SESSION_LOGS']=$LogDirectory
+        $hostStart.EnvironmentVariables['BEYOND_EDITOR_TRACE']=([int]$TraceSession.IsPresent).ToString()
+        $service=[Diagnostics.Process]::Start($hostStart)
+        $deadline = (Get-Date).AddSeconds(30)
+        do {
+            if ($service.HasExited) { throw "TCP 服务启动失败，退出码 $($service.ExitCode)。" }
+            $ready = Get-NetTCPConnection -OwningProcess $service.Id -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+            if (!$ready) { Start-Sleep -Milliseconds 200 }
+        } until ($ready -or (Get-Date) -gt $deadline)
+        if (!$ready) { throw '未检测到 TCP 服务监听。' }
+    }
+    # A previous test server may have published a different port.
+    $key='HKCU:\Software\miHoYo\BeyondAssistEditor'
+    New-ItemProperty -LiteralPath $key -Name 'port_h2088097884' -Value $Port -PropertyType DWord -Force | Out-Null
+    $canvas = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..\WpfCanvas\bin\r1.10.1\OfflineCanvas.dll')).FullName
+    $start=[Diagnostics.ProcessStartInfo]::new()
+    $start.FileName=$Editor
+    $start.WorkingDirectory=Split-Path -Parent $Editor
+    $start.Arguments="-autoConnect -sourceapp genshin -sourcepid $($service.Id) -language 2 -uid $Uid -serverName cn_gf01"
+    $start.UseShellExecute=$false
+    $start.EnvironmentVariables['DOTNET_STARTUP_HOOKS']=$canvas
+    $start.EnvironmentVariables['BEYOND_OFFLINE_LEVEL']=$LevelFile
+    $start.EnvironmentVariables['BEYOND_OFFLINE_HOST_PID']=$service.Id.ToString()
+    $start.EnvironmentVariables['BEYOND_OFFLINE_HOST_PORT']=$Port.ToString()
+    $start.EnvironmentVariables['BEYOND_OFFLINE_VALIDATOR_DLL']=[IO.Path]::ChangeExtension($serviceExe,'.dll')
+    $start.EnvironmentVariables['BEYOND_OFFLINE_ROOT']=$bundle
+    $start.EnvironmentVariables['BEYOND_OFFLINE_LOGS']=$LogDirectory
+    [Diagnostics.Process]::Start($start).Dispose()
+    $deadline = (Get-Date).AddSeconds(45)
+    do {
+        $connected = Get-EditorConnection $service.Id
+        if (!$connected) { Start-Sleep -Milliseconds 300 }
+    } until ($connected -or (Get-Date) -gt $deadline)
+    if (!$connected) { throw '未检测到编辑器回连，请查看编辑器窗口和 Log\log.txt。' }
+    Connect-EditorLifetime $service.Id $connected
+} catch {
+    if ($startedHere -and $service -and !$service.HasExited) { $service.Kill() }
+    throw
+}

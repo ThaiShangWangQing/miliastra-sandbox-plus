@@ -1,0 +1,81 @@
+"""Stage a local WPF editor update and keep the last installation for rollback."""
+import argparse
+from datetime import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import uuid
+
+ROOT=Path(__file__).resolve().parent
+EDITOR=ROOT/"编辑器"
+PLATFORM=ROOT/"TCP平台"
+CANVAS=PLATFORM/"WpfCanvas/bin/r1.10.1"
+PROFILE=CANVAS/"editor-profile.json"
+
+def check(source,profile):
+    for name in ("BeyondEditor.exe","BeyondEditor.dll","Resource"):
+        if not (source/name).exists():raise ValueError("缺少编辑器文件 "+name)
+    runtime=ROOT/"运行环境/dotnet"
+    subprocess.run([runtime/"dotnet.exe",CANVAS/"OfflineCanvas.dll","--check-editor",source/"BeyondEditor.dll",profile],
+                   check=True,env=dict(os.environ,DOTNET_ROOT_X64=str(runtime)))
+
+def update(source,profile,apply):
+    source=source.resolve(strict=True);profile=profile.resolve(strict=True)
+    check(source,profile)
+    if not apply:return
+    if source==EDITOR or source.is_relative_to(EDITOR) or EDITOR.is_relative_to(source):
+        raise ValueError("更新来源必须与目标编辑器分开")
+    powershell=Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
+    busy=subprocess.run([powershell,"-NoProfile","-Command",
+        "if (@(Get-Process BeyondEditor,NativeSession -ErrorAction SilentlyContinue | Where-Object {$_.Path -and $_.Path.StartsWith($env:BEYOND_UPDATE_ROOT,[StringComparison]::OrdinalIgnoreCase)}).Count){exit 5};exit 0"],
+        env=dict(os.environ,BEYOND_UPDATE_ROOT=str(ROOT)+os.sep)).returncode
+    if busy:raise RuntimeError("请先关闭此离线沙箱的编辑器和 TCP 会话")
+    # Staging and backup share a volume with the live directory, so directory renames are atomic.
+    stage=ROOT/("编辑器-待更新-"+uuid.uuid4().hex[:8]);stage.mkdir()
+    for p in source.iterdir():
+        if p.is_dir() and not p.name.startswith((".","_")) and p.name.lower() not in {"log","logs","backup","backups"}:
+            shutil.copytree(p.resolve(),stage/p.name)
+        elif p.is_file() and p.suffix.lower() in {".exe",".dll",".config",".json"} and p.name!="0Harmony.dll":
+            shutil.copy2(p,stage/p.name)
+    (stage/"Log").mkdir(exist_ok=True)
+    check(stage,profile)
+    backup=PLATFORM/"版本备份"/("编辑器更新前-"+datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+    backup.mkdir(parents=True)
+    manifest=ROOT/"文件清单.json"
+    shutil.copy2(PROFILE,backup/"editor-profile.json")
+    source_profile=PLATFORM/"WpfCanvas/editor-profile.json"
+    shutil.copy2(source_profile,backup/"source-editor-profile.json")
+    shutil.copy2(manifest,backup/manifest.name)
+    # Never write candidate changes into the installed game directory.
+    EDITOR.rename(backup/"编辑器")
+    try:
+        stage.rename(EDITOR)
+        if profile!=PROFILE:shutil.copy2(profile,PROFILE)
+        shutil.copy2(PROFILE,source_profile)
+        data=json.loads(manifest.read_text("utf8"))
+        sums={k:v for k,v in data["sha256"].items() if not k.startswith("编辑器/")}
+        for p in [source_profile,PROFILE,*EDITOR.rglob("*")]:
+            if p.is_file():
+                with p.open("rb") as f:sums[p.relative_to(ROOT).as_posix()]=hashlib.file_digest(f,"sha256").hexdigest()
+        data["sha256"]=sums
+        temp=manifest.with_suffix(".new.json")
+        temp.write_text(json.dumps(data,ensure_ascii=False,indent=1),"utf8");temp.replace(manifest)
+    except BaseException:
+        if EDITOR.exists():EDITOR.rename(stage)
+        (backup/"编辑器").rename(EDITOR)
+        shutil.copy2(backup/"editor-profile.json",PROFILE)
+        shutil.copy2(backup/"source-editor-profile.json",source_profile)
+        shutil.copy2(backup/manifest.name,manifest)
+        raise
+    print("更新完成，原版本和绑定配置已备份至",backup)
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source",type=Path)
+    parser.add_argument("--profile",type=Path,default=PROFILE)
+    parser.add_argument("--apply",action="store_true")
+    args=parser.parse_args()
+    update(args.source,args.profile,args.apply)
