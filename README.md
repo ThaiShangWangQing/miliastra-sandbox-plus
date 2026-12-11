@@ -35,6 +35,8 @@ TCP平台/原生路径还原-CSharp（原生宿主 / 关卡读写）
 | `TCP平台/MCP开发/` | MCP 规范与开发资料（第三方规范文档，版权归原作者） |
 | `TCP平台/WpfCanvas/` | WPF 离线画布扩展源码：注释、历史、布局、导出、校验 |
 | `TCP平台/原生路径还原-CSharp/` | 原生宿主、TCP 会话、关卡/资源/脚本读写与校验 |
+| `TCP平台/知识库/` | 离线参考资料：千星奇域工具箱快照、更新日志抓取与对比工具及归档 |
+| `数据/` | MCP 内容索引与内容寻址存储：`active.json`、文档 `pages`、`blobs/<sha256>` |
 | `使用说明.md` | 完整功能与操作说明 |
 | `start.ps1` / `启动编辑器.cmd` | 启动入口 |
 | `生成MCP配置.ps1` | 生成 Codex / Claude / VS Code 的 MCP 配置 |
@@ -86,6 +88,23 @@ MCP 也可单独以 HTTP 方式启动：
 & '.\TCP平台\MCP\启动MCP.ps1' -Transport http -Port 8765
 ```
 
+## 知识库与数据
+
+`TCP平台/知识库/` 和 `数据/` 是两套用途不同的离线资料：
+
+- **`TCP平台/知识库/`**：给人阅读、检索和对比的资料与工具源码，约 75 MB。
+  - `Miliastra-toolbox-main/`：第三方“千星奇域工具箱”快照，包含后端、前端、知识库、MCP/Skills；
+  - `更新日志内容对比/`：官方更新日志抓取、解析、对比工具及归档 HTML/综合指南镜像。
+- **`数据/`**：MCP 运行时实际读取的内容索引，约 25 MB。
+  - `knowledge/active.json`：当前启用的索引版本（如 7.2）；
+  - `knowledge/<index>/pages/`：按栏目整理的官方文档文本；
+  - `knowledge/<index>/对比结果_*.txt`：版本更新对比快照；
+  - `blobs/<sha256>/`：内容寻址存储，供 `editor://blobs/<sha256>` 读取，文件名即内容哈希。
+
+详细结构见 [TCP平台/知识库/README.md](TCP平台/知识库/README.md) 和 [数据/README.md](数据/README.md)。
+
+发布前已移除 9 个包含本机路径或账号信息的 blob，对应引用可能显示不可用；其余索引与文档不受影响。
+
 ## 未包含的内容
 
 以下内容因体积、版权或隐私原因不随仓库发布：
@@ -102,6 +121,9 @@ MCP 也可单独以 HTTP 方式启动：
 ## 第三方资料
 
 - `TCP平台/MCP开发/` 下的 MCP 规范文档版权归 Model Context Protocol 原作者，按其许可证使用。
+- `TCP平台/知识库/Miliastra-toolbox-main/` 为第三方“千星奇域工具箱”快照，未找到独立 LICENSE 文件，版权归原作者所有；再分发前请先确认授权。
+- `TCP平台/知识库/更新日志内容对比/` 使用 MIT License；其中归档的官方/社区文档内容版权归原作者所有。
+- `数据/` 中的文档文本与 blob 来自公开文档整理，内容版权归原作者所有，仅作为离线检索资料保留。
 - `TCP平台/原生路径还原-CSharp/LuaCompiler/LICENSE.txt` 为 Lua 5.3.5 的 MIT 许可证。
 
 ## 许可证

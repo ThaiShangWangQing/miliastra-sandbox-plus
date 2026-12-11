@@ -1,0 +1,4 @@
+# 运行本项目所需的第三方依赖
+# 安装：py -3 -m pip install -r requirements.txt
+requests>=2.31.0
+beautifulsoup4>=4.12.0

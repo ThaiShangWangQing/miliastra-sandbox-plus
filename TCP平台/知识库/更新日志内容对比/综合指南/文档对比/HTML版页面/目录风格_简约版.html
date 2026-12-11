@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>目录风格 - 简约版</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Microsoft YaHei', sans-serif;
+            background-color: #f5f7fa;
+            padding: 20px;
+        }
+        .directory-container {
+            width: 320px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        .directory-header {
+            padding: 16px 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-size: 16px;
+            font-weight: 600;
+        }
+        .directory-tree {
+            padding: 8px 0;
+        }
+        .tree-item {
+            list-style: none;
+            font-size: 14px;
+        }
+        .tree-item a {
+            display: block;
+            padding: 10px 20px 10px 40px;
+            color: #333;
+            text-decoration: none;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            position: relative;
+        }
+        .tree-item a:hover {
+            background-color: #f0f2f5;
+        }
+        .tree-item.parent > a::before {
+            content: '▶';
+            position: absolute;
+            left: 20px;
+            font-size: 10px;
+            transition: transform 0.2s ease;
+        }
+        .tree-item.parent.expanded > a::before {
+            transform: rotate(90deg);
+        }
+        .tree-item.parent > a {
+            font-weight: 500;
+        }
+        .tree-item.child > a {
+            padding-left: 56px;
+        }
+        .tree-item.active > a {
+            background-color: #e8f4fd;
+            color: #1890ff;
+        }
+        .children {
+            display: none;
+        }
+        .children.show {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="directory-container">
+        <div class="directory-header">更新日志目录</div>
+        <ul class="directory-tree">
+            <li class="tree-item parent expanded">
+                <a>概念介绍</a>
+                <ul class="children show">
+                    <li class="tree-item child"><a href="#概念介绍_资产">资产</a></li>
+                    <li class="tree-item child"><a href="#概念介绍_界面">界面</a></li>
+                    <li class="tree-item child"><a href="#概念介绍_控件">控件</a></li>
+                </ul>
+            </li>
+            <li class="tree-item parent">
+                <a>节点介绍</a>
+                <ul class="children">
+                    <li class="tree-item child"><a href="#节点介绍_客户端">客户端节点</a></li>
+                    <li class="tree-item child"><a href="#节点介绍_服务器">服务器节点</a></li>
+                </ul>
+            </li>
+            <li class="tree-item parent">
+                <a>附录</a>
+                <ul class="children">
+                    <li class="tree-item child"><a href="#附录_单位状态">单位状态效果池</a></li>
+                    <li class="tree-item child active"><a href="#附录_角色编号">经典模式角色编号一览</a></li>
+                </ul>
+            </li>
+        </ul>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const parents = document.querySelectorAll('.tree-item.parent');
+            parents.forEach(parent => {
+                parent.querySelector('a').addEventListener('click', function(e) {
+                    e.preventDefault();
+                    parent.classList.toggle('expanded');
+                    const children = parent.querySelector('.children');
+                    children.classList.toggle('show');
+                });
+            });
+
+            const childLinks = document.querySelectorAll('.tree-item.child a');
+            childLinks.forEach(link => {
+                link.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    // 移除其他active状态
+                    document.querySelectorAll('.tree-item.active').forEach(el => el.classList.remove('active'));
+                    // 添加当前active状态
+                    link.parentElement.classList.add('active');
+                });
+            });
+        });
+    </script>
+</body>
+</html>

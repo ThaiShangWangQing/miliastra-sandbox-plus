@@ -1,0 +1,394 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 1300">
+<defs>
+  <linearGradient id="topGrad" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+    <stop offset="0%" stop-color="#2D6BE4"/>
+    <stop offset="100%" stop-color="#4A3F6B"/>
+  </linearGradient>
+  <filter id="card">
+    <feDropShadow dx="0" dy="1" stdDeviation="4" flood-color="#2D6BE4" flood-opacity="0.06"/>
+  </filter>
+  <filter id="elevated">
+    <feDropShadow dx="0" dy="4" stdDeviation="14" flood-color="#000" flood-opacity="0.07"/>
+  </filter>
+</defs>
+<style>
+.t{font-family:'HYWenHei 85W','Noto Sans SC','PingFang SC','Roboto',sans-serif;}
+</style>
+
+<rect width="1200" height="1300" fill="#F9F7F2"/>
+<rect width="1200" height="6" fill="url(#topGrad)"/>
+
+<!-- 标题卡片 -->
+<rect x="48" y="32" width="1104" height="80" rx="14" fill="#fff" filter="url(#elevated)"/>
+<rect x="48" y="32" width="4" height="80" rx="2" fill="#2D6BE4"/>
+<text x="72" y="72" class="t" fill="#1A1B2E" font-size="34" font-weight="bold">经典模式角色编号一览</text>
+<text x="448" y="72" class="t" fill="#4A4B65" font-size="16">经典模式角色编号对照表 · 7.1 版本</text>
+
+<!-- 一、角色编号对照表 -->
+<text x="48" y="152" class="t" fill="#2D6BE4" font-size="18" font-weight="700">一、经典模式角色编号对照表</text>
+<text x="292" y="152" class="t" fill="#8B8DA0" font-size="13">全量 124 位角色 · 7.0 新增以绿色标注 · 7.1 新增以蓝色标注</text>
+
+<!-- 对照表卡片 -->
+<rect x="48" y="170" width="1104" height="604" rx="14" fill="#fff" filter="url(#card)"/>
+<rect x="48" y="170" width="1104" height="40" rx="14" fill="#2D6BE4"/>
+<rect x="48" y="190" width="1104" height="20" fill="#2D6BE4"/>
+<text x="114" y="196" class="t" fill="#fff" font-size="13" text-anchor="end" font-weight="500">编号</text>
+<text x="118" y="196" class="t" fill="#fff" font-size="13" font-weight="500">角色名</text>
+<text x="252" y="196" class="t" fill="#fff" font-size="13" text-anchor="end" font-weight="500">编号</text>
+<text x="256" y="196" class="t" fill="#fff" font-size="13" font-weight="500">角色名</text>
+<text x="390" y="196" class="t" fill="#fff" font-size="13" text-anchor="end" font-weight="500">编号</text>
+<text x="394" y="196" class="t" fill="#fff" font-size="13" font-weight="500">角色名</text>
+<text x="528" y="196" class="t" fill="#fff" font-size="13" text-anchor="end" font-weight="500">编号</text>
+<text x="532" y="196" class="t" fill="#fff" font-size="13" font-weight="500">角色名</text>
+<text x="666" y="196" class="t" fill="#fff" font-size="13" text-anchor="end" font-weight="500">编号</text>
+<text x="670" y="196" class="t" fill="#fff" font-size="13" font-weight="500">角色名</text>
+<text x="804" y="196" class="t" fill="#fff" font-size="13" text-anchor="end" font-weight="500">编号</text>
+<text x="808" y="196" class="t" fill="#fff" font-size="13" font-weight="500">角色名</text>
+<text x="942" y="196" class="t" fill="#fff" font-size="13" text-anchor="end" font-weight="500">编号</text>
+<text x="946" y="196" class="t" fill="#fff" font-size="13" font-weight="500">角色名</text>
+<text x="1080" y="196" class="t" fill="#fff" font-size="13" text-anchor="end" font-weight="500">编号</text>
+<text x="1084" y="196" class="t" fill="#fff" font-size="13" font-weight="500">角色名</text>
+
+<!-- 行背景（奇数行交替色） -->
+<rect x="48" y="244" width="1104" height="34" fill="#F4F1EA"/>
+<rect x="48" y="312" width="1104" height="34" fill="#F4F1EA"/>
+<rect x="48" y="380" width="1104" height="34" fill="#F4F1EA"/>
+<rect x="48" y="448" width="1104" height="34" fill="#F4F1EA"/>
+<rect x="48" y="516" width="1104" height="34" fill="#F4F1EA"/>
+<rect x="48" y="584" width="1104" height="34" fill="#F4F1EA"/>
+<rect x="48" y="652" width="1104" height="34" fill="#F4F1EA"/>
+<rect x="48" y="720" width="1104" height="34" fill="#F4F1EA"/>
+
+<!-- 行 1 -->
+<text x="114" y="227" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000002</text>
+<text x="118" y="227" class="t" fill="#1A1B2E" font-size="13" font-weight="500">神里绫华</text>
+<text x="252" y="227" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000003</text>
+<text x="256" y="227" class="t" fill="#1A1B2E" font-size="13" font-weight="500">琴</text>
+<text x="390" y="227" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000005</text>
+<text x="394" y="227" class="t" fill="#1A1B2E" font-size="13" font-weight="500">旅行者(男)</text>
+<text x="528" y="227" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000006</text>
+<text x="532" y="227" class="t" fill="#1A1B2E" font-size="13" font-weight="500">丽莎</text>
+<text x="666" y="227" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000007</text>
+<text x="670" y="227" class="t" fill="#1A1B2E" font-size="13" font-weight="500">旅行者(女)</text>
+<text x="804" y="227" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000014</text>
+<text x="808" y="227" class="t" fill="#1A1B2E" font-size="13" font-weight="500">芭芭拉</text>
+<text x="942" y="227" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000015</text>
+<text x="946" y="227" class="t" fill="#1A1B2E" font-size="13" font-weight="500">凯亚</text>
+<text x="1080" y="227" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000016</text>
+<text x="1084" y="227" class="t" fill="#1A1B2E" font-size="13" font-weight="500">迪卢克</text>
+
+<!-- 行 2 -->
+<text x="114" y="261" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000020</text>
+<text x="118" y="261" class="t" fill="#1A1B2E" font-size="13" font-weight="500">雷泽</text>
+<text x="252" y="261" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000021</text>
+<text x="256" y="261" class="t" fill="#1A1B2E" font-size="13" font-weight="500">安柏</text>
+<text x="390" y="261" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000022</text>
+<text x="394" y="261" class="t" fill="#1A1B2E" font-size="13" font-weight="500">温迪</text>
+<text x="528" y="261" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000023</text>
+<text x="532" y="261" class="t" fill="#1A1B2E" font-size="13" font-weight="500">香菱</text>
+<text x="666" y="261" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000024</text>
+<text x="670" y="261" class="t" fill="#1A1B2E" font-size="13" font-weight="500">北斗</text>
+<text x="804" y="261" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000025</text>
+<text x="808" y="261" class="t" fill="#1A1B2E" font-size="13" font-weight="500">行秋</text>
+<text x="942" y="261" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000026</text>
+<text x="946" y="261" class="t" fill="#1A1B2E" font-size="13" font-weight="500">魈</text>
+<text x="1080" y="261" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000027</text>
+<text x="1084" y="261" class="t" fill="#1A1B2E" font-size="13" font-weight="500">凝光</text>
+
+<!-- 行 3 -->
+<text x="114" y="295" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000029</text>
+<text x="118" y="295" class="t" fill="#1A1B2E" font-size="13" font-weight="500">可莉</text>
+<text x="252" y="295" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000030</text>
+<text x="256" y="295" class="t" fill="#1A1B2E" font-size="13" font-weight="500">钟离</text>
+<text x="390" y="295" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000031</text>
+<text x="394" y="295" class="t" fill="#1A1B2E" font-size="13" font-weight="500">菲谢尔</text>
+<text x="528" y="295" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000032</text>
+<text x="532" y="295" class="t" fill="#1A1B2E" font-size="13" font-weight="500">班尼特</text>
+<text x="666" y="295" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000033</text>
+<text x="670" y="295" class="t" fill="#1A1B2E" font-size="13" font-weight="500">达达利亚</text>
+<text x="804" y="295" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000034</text>
+<text x="808" y="295" class="t" fill="#1A1B2E" font-size="13" font-weight="500">诺艾尔</text>
+<text x="942" y="295" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000035</text>
+<text x="946" y="295" class="t" fill="#1A1B2E" font-size="13" font-weight="500">七七</text>
+<text x="1080" y="295" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000036</text>
+<text x="1084" y="295" class="t" fill="#1A1B2E" font-size="13" font-weight="500">重云</text>
+
+<!-- 行 4 -->
+<text x="114" y="329" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000037</text>
+<text x="118" y="329" class="t" fill="#1A1B2E" font-size="13" font-weight="500">甘雨</text>
+<text x="252" y="329" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000038</text>
+<text x="256" y="329" class="t" fill="#1A1B2E" font-size="13" font-weight="500">阿贝多</text>
+<text x="390" y="329" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000039</text>
+<text x="394" y="329" class="t" fill="#1A1B2E" font-size="13" font-weight="500">迪奥娜</text>
+<text x="528" y="329" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000041</text>
+<text x="532" y="329" class="t" fill="#1A1B2E" font-size="13" font-weight="500">莫娜</text>
+<text x="666" y="329" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000042</text>
+<text x="670" y="329" class="t" fill="#1A1B2E" font-size="13" font-weight="500">刻晴</text>
+<text x="804" y="329" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000043</text>
+<text x="808" y="329" class="t" fill="#1A1B2E" font-size="13" font-weight="500">砂糖</text>
+<text x="942" y="329" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000044</text>
+<text x="946" y="329" class="t" fill="#1A1B2E" font-size="13" font-weight="500">辛焱</text>
+<text x="1080" y="329" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000045</text>
+<text x="1084" y="329" class="t" fill="#1A1B2E" font-size="13" font-weight="500">罗莎莉亚</text>
+
+<!-- 行 5 -->
+<text x="114" y="363" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000046</text>
+<text x="118" y="363" class="t" fill="#1A1B2E" font-size="13" font-weight="500">胡桃</text>
+<text x="252" y="363" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000047</text>
+<text x="256" y="363" class="t" fill="#1A1B2E" font-size="13" font-weight="500">枫原万叶</text>
+<text x="390" y="363" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000048</text>
+<text x="394" y="363" class="t" fill="#1A1B2E" font-size="13" font-weight="500">烟绯</text>
+<text x="528" y="363" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000049</text>
+<text x="532" y="363" class="t" fill="#1A1B2E" font-size="13" font-weight="500">宵宫</text>
+<text x="666" y="363" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000050</text>
+<text x="670" y="363" class="t" fill="#1A1B2E" font-size="13" font-weight="500">托马</text>
+<text x="804" y="363" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000051</text>
+<text x="808" y="363" class="t" fill="#1A1B2E" font-size="13" font-weight="500">优菈</text>
+<text x="942" y="363" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000052</text>
+<text x="946" y="363" class="t" fill="#1A1B2E" font-size="13" font-weight="500">雷电将军</text>
+<text x="1080" y="363" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000053</text>
+<text x="1084" y="363" class="t" fill="#1A1B2E" font-size="13" font-weight="500">早柚</text>
+
+<!-- 行 6 -->
+<text x="114" y="397" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000054</text>
+<text x="118" y="397" class="t" fill="#1A1B2E" font-size="13" font-weight="500">珊瑚宫心海</text>
+<text x="252" y="397" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000055</text>
+<text x="256" y="397" class="t" fill="#1A1B2E" font-size="13" font-weight="500">五郎</text>
+<text x="390" y="397" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000056</text>
+<text x="394" y="397" class="t" fill="#1A1B2E" font-size="13" font-weight="500">九条裟罗</text>
+<text x="528" y="397" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000057</text>
+<text x="532" y="397" class="t" fill="#1A1B2E" font-size="13" font-weight="500">荒泷一斗</text>
+<text x="666" y="397" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000058</text>
+<text x="670" y="397" class="t" fill="#1A1B2E" font-size="13" font-weight="500">八重神子</text>
+<text x="804" y="397" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000059</text>
+<text x="808" y="397" class="t" fill="#1A1B2E" font-size="13" font-weight="500">鹿野院平藏</text>
+<text x="942" y="397" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000060</text>
+<text x="946" y="397" class="t" fill="#1A1B2E" font-size="13" font-weight="500">夜兰</text>
+<text x="1080" y="397" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000061</text>
+<text x="1084" y="397" class="t" fill="#1A1B2E" font-size="13" font-weight="500">绮良良</text>
+
+<!-- 行 7 -->
+<text x="114" y="431" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000062</text>
+<text x="118" y="431" class="t" fill="#1A1B2E" font-size="13" font-weight="500">埃洛伊</text>
+<text x="252" y="431" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000063</text>
+<text x="256" y="431" class="t" fill="#1A1B2E" font-size="13" font-weight="500">申鹤</text>
+<text x="390" y="431" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000064</text>
+<text x="394" y="431" class="t" fill="#1A1B2E" font-size="13" font-weight="500">云堇</text>
+<text x="528" y="431" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000065</text>
+<text x="532" y="431" class="t" fill="#1A1B2E" font-size="13" font-weight="500">久岐忍</text>
+<text x="666" y="431" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000066</text>
+<text x="670" y="431" class="t" fill="#1A1B2E" font-size="13" font-weight="500">神里绫人</text>
+<text x="804" y="431" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000067</text>
+<text x="808" y="431" class="t" fill="#1A1B2E" font-size="13" font-weight="500">柯莱</text>
+<text x="942" y="431" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000068</text>
+<text x="946" y="431" class="t" fill="#1A1B2E" font-size="13" font-weight="500">多莉</text>
+<text x="1080" y="431" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000069</text>
+<text x="1084" y="431" class="t" fill="#1A1B2E" font-size="13" font-weight="500">提纳里</text>
+
+<!-- 行 8 -->
+<text x="114" y="465" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000070</text>
+<text x="118" y="465" class="t" fill="#1A1B2E" font-size="13" font-weight="500">妮露</text>
+<text x="252" y="465" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000071</text>
+<text x="256" y="465" class="t" fill="#1A1B2E" font-size="13" font-weight="500">赛诺</text>
+<text x="390" y="465" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000072</text>
+<text x="394" y="465" class="t" fill="#1A1B2E" font-size="13" font-weight="500">坎蒂丝</text>
+<text x="528" y="465" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000073</text>
+<text x="532" y="465" class="t" fill="#1A1B2E" font-size="13" font-weight="500">纳西妲</text>
+<text x="666" y="465" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000074</text>
+<text x="670" y="465" class="t" fill="#1A1B2E" font-size="13" font-weight="500">莱依拉</text>
+<text x="804" y="465" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000075</text>
+<text x="808" y="465" class="t" fill="#1A1B2E" font-size="13" font-weight="500">流浪者</text>
+<text x="942" y="465" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000076</text>
+<text x="946" y="465" class="t" fill="#1A1B2E" font-size="13" font-weight="500">珐露珊</text>
+<text x="1080" y="465" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000077</text>
+<text x="1084" y="465" class="t" fill="#1A1B2E" font-size="13" font-weight="500">瑶瑶</text>
+
+<!-- 行 9 -->
+<text x="114" y="499" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000078</text>
+<text x="118" y="499" class="t" fill="#1A1B2E" font-size="13" font-weight="500">艾尔海森</text>
+<text x="252" y="499" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000079</text>
+<text x="256" y="499" class="t" fill="#1A1B2E" font-size="13" font-weight="500">迪希雅</text>
+<text x="390" y="499" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000080</text>
+<text x="394" y="499" class="t" fill="#1A1B2E" font-size="13" font-weight="500">米卡</text>
+<text x="528" y="499" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000081</text>
+<text x="532" y="499" class="t" fill="#1A1B2E" font-size="13" font-weight="500">卡维</text>
+<text x="666" y="499" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000082</text>
+<text x="670" y="499" class="t" fill="#1A1B2E" font-size="13" font-weight="500">白术</text>
+<text x="804" y="499" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000083</text>
+<text x="808" y="499" class="t" fill="#1A1B2E" font-size="13" font-weight="500">琳妮特</text>
+<text x="942" y="499" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000084</text>
+<text x="946" y="499" class="t" fill="#1A1B2E" font-size="13" font-weight="500">林尼</text>
+<text x="1080" y="499" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000085</text>
+<text x="1084" y="499" class="t" fill="#1A1B2E" font-size="13" font-weight="500">菲米尼</text>
+
+<!-- 行 10 -->
+<text x="114" y="533" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000086</text>
+<text x="118" y="533" class="t" fill="#1A1B2E" font-size="13" font-weight="500">莱欧斯利</text>
+<text x="252" y="533" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000087</text>
+<text x="256" y="533" class="t" fill="#1A1B2E" font-size="13" font-weight="500">那维莱特</text>
+<text x="390" y="533" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000088</text>
+<text x="394" y="533" class="t" fill="#1A1B2E" font-size="13" font-weight="500">夏洛蒂</text>
+<text x="528" y="533" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000089</text>
+<text x="532" y="533" class="t" fill="#1A1B2E" font-size="13" font-weight="500">芙宁娜</text>
+<text x="666" y="533" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000090</text>
+<text x="670" y="533" class="t" fill="#1A1B2E" font-size="13" font-weight="500">夏沃蕾</text>
+<text x="804" y="533" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000091</text>
+<text x="808" y="533" class="t" fill="#1A1B2E" font-size="13" font-weight="500">娜维娅</text>
+<text x="942" y="533" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000092</text>
+<text x="946" y="533" class="t" fill="#1A1B2E" font-size="13" font-weight="500">嘉明</text>
+<text x="1080" y="533" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000093</text>
+<text x="1084" y="533" class="t" fill="#1A1B2E" font-size="13" font-weight="500">闲云</text>
+
+<!-- 行 11 -->
+<text x="114" y="567" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000094</text>
+<text x="118" y="567" class="t" fill="#1A1B2E" font-size="13" font-weight="500">千织</text>
+<text x="252" y="567" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000095</text>
+<text x="256" y="567" class="t" fill="#1A1B2E" font-size="13" font-weight="500">希格雯</text>
+<text x="390" y="567" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000096</text>
+<text x="394" y="567" class="t" fill="#1A1B2E" font-size="13" font-weight="500">阿蕾奇诺</text>
+<text x="528" y="567" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000097</text>
+<text x="532" y="567" class="t" fill="#1A1B2E" font-size="13" font-weight="500">赛索斯</text>
+<text x="666" y="567" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000098</text>
+<text x="670" y="567" class="t" fill="#1A1B2E" font-size="13" font-weight="500">克洛琳德</text>
+<text x="804" y="567" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000099</text>
+<text x="808" y="567" class="t" fill="#1A1B2E" font-size="13" font-weight="500">艾梅莉埃</text>
+<text x="942" y="567" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000100</text>
+<text x="946" y="567" class="t" fill="#1A1B2E" font-size="13" font-weight="500">卡齐娜</text>
+<text x="1080" y="567" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000101</text>
+<text x="1084" y="567" class="t" fill="#1A1B2E" font-size="13" font-weight="500">基尼奇</text>
+
+<!-- 行 12 -->
+<text x="114" y="601" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000102</text>
+<text x="118" y="601" class="t" fill="#1A1B2E" font-size="13" font-weight="500">玛拉妮</text>
+<text x="252" y="601" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000103</text>
+<text x="256" y="601" class="t" fill="#1A1B2E" font-size="13" font-weight="500">希诺宁</text>
+<text x="390" y="601" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000104</text>
+<text x="394" y="601" class="t" fill="#1A1B2E" font-size="13" font-weight="500">恰斯卡</text>
+<text x="528" y="601" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000105</text>
+<text x="532" y="601" class="t" fill="#1A1B2E" font-size="13" font-weight="500">欧洛伦</text>
+<text x="666" y="601" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000106</text>
+<text x="670" y="601" class="t" fill="#1A1B2E" font-size="13" font-weight="500">玛薇卡</text>
+<text x="804" y="601" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000107</text>
+<text x="808" y="601" class="t" fill="#1A1B2E" font-size="13" font-weight="500">茜特菈莉</text>
+<text x="942" y="601" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000108</text>
+<text x="946" y="601" class="t" fill="#1A1B2E" font-size="13" font-weight="500">蓝砚</text>
+<text x="1080" y="601" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000109</text>
+<text x="1084" y="601" class="t" fill="#1A1B2E" font-size="13" font-weight="500">梦见月瑞希</text>
+
+<!-- 行 13 -->
+<text x="114" y="635" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000110</text>
+<text x="118" y="635" class="t" fill="#1A1B2E" font-size="13" font-weight="500">伊安珊</text>
+<text x="252" y="635" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000111</text>
+<text x="256" y="635" class="t" fill="#1A1B2E" font-size="13" font-weight="500">瓦雷莎</text>
+<text x="390" y="635" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000112</text>
+<text x="394" y="635" class="t" fill="#1A1B2E" font-size="13" font-weight="500">爱可菲</text>
+<text x="528" y="635" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000113</text>
+<text x="532" y="635" class="t" fill="#1A1B2E" font-size="13" font-weight="500">伊法</text>
+<text x="666" y="635" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000114</text>
+<text x="670" y="635" class="t" fill="#1A1B2E" font-size="13" font-weight="500">丝柯克</text>
+<text x="804" y="635" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000115</text>
+<text x="808" y="635" class="t" fill="#1A1B2E" font-size="13" font-weight="500">塔利雅</text>
+<text x="942" y="635" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000116</text>
+<text x="946" y="635" class="t" fill="#1A1B2E" font-size="13" font-weight="500">伊涅芙</text>
+<text x="1080" y="635" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000117</text>
+<text x="1084" y="635" class="t" fill="#1A1B2E" font-size="13" font-weight="500">奇偶·男性</text>
+
+<!-- 行 14 -->
+<text x="114" y="669" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000118</text>
+<text x="118" y="669" class="t" fill="#1A1B2E" font-size="13" font-weight="500">奇偶·女性</text>
+<text x="252" y="669" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000119</text>
+<text x="256" y="669" class="t" fill="#1A1B2E" font-size="13" font-weight="500">菈乌玛</text>
+<text x="390" y="669" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000120</text>
+<text x="394" y="669" class="t" fill="#1A1B2E" font-size="13" font-weight="500">菲林斯</text>
+<text x="528" y="669" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000121</text>
+<text x="532" y="669" class="t" fill="#1A1B2E" font-size="13" font-weight="500">爱诺</text>
+<text x="666" y="669" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000122</text>
+<text x="670" y="669" class="t" fill="#1A1B2E" font-size="13" font-weight="500">奈芙尔</text>
+<text x="804" y="669" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000123</text>
+<text x="808" y="669" class="t" fill="#1A1B2E" font-size="13" font-weight="500">杜林</text>
+<text x="942" y="669" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000124</text>
+<text x="946" y="669" class="t" fill="#1A1B2E" font-size="13" font-weight="500">雅珂达</text>
+<text x="1080" y="669" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000125</text>
+<text x="1084" y="669" class="t" fill="#1A1B2E" font-size="13" font-weight="500">哥伦比娅</text>
+
+<!-- 行 15 -->
+<text x="114" y="703" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000126</text>
+<text x="118" y="703" class="t" fill="#1A1B2E" font-size="13" font-weight="500">兹白</text>
+<text x="252" y="703" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000127</text>
+<text x="256" y="703" class="t" fill="#1A1B2E" font-size="13" font-weight="500">叶洛亚</text>
+<text x="390" y="703" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000128</text>
+<text x="394" y="703" class="t" fill="#1A1B2E" font-size="13" font-weight="500">法尔伽</text>
+<text x="528" y="703" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000129</text>
+<text x="532" y="703" class="t" fill="#1A1B2E" font-size="13" font-weight="500">洛恩</text>
+<text x="666" y="703" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000130</text>
+<text x="670" y="703" class="t" fill="#1A1B2E" font-size="13" font-weight="500">莉奈娅</text>
+<text x="804" y="703" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000131</text>
+<text x="808" y="703" class="t" fill="#1A1B2E" font-size="13" font-weight="500">尼可</text>
+<text x="942" y="703" class="t" fill="#8B8DA0" font-size="12" text-anchor="end">10000132</text>
+<text x="946" y="703" class="t" fill="#1A1B2E" font-size="13" font-weight="500">布伦妮</text>
+
+<!-- 行 16：7.1 新增角色蓝色高亮，7.0 新增角色绿色高亮 -->
+<rect x="1014" y="689" width="138" height="28" rx="6" fill="#E5F2E9"/>
+<text x="1080" y="703" class="t" fill="#34A853" font-size="12" text-anchor="end" font-weight="500">10000133</text>
+<text x="1084" y="703" class="t" fill="#1A1B2E" font-size="13" font-weight="500">桑多涅</text>
+<rect x="48" y="723" width="138" height="28" rx="6" fill="#E8EEFB"/>
+<text x="114" y="737" class="t" fill="#2D6BE4" font-size="12" text-anchor="end" font-weight="500">10000140</text>
+<text x="118" y="737" class="t" fill="#1A1B2E" font-size="13" font-weight="500">沃雅妮莎</text>
+<rect x="186" y="723" width="138" height="28" rx="6" fill="#E8EEFB"/>
+<text x="252" y="737" class="t" fill="#2D6BE4" font-size="12" text-anchor="end" font-weight="500">10000143</text>
+<text x="256" y="737" class="t" fill="#1A1B2E" font-size="13" font-weight="500">薇斯纳</text>
+<rect x="324" y="723" width="138" height="28" rx="6" fill="#E5F2E9"/>
+<text x="390" y="737" class="t" fill="#34A853" font-size="12" text-anchor="end" font-weight="500">10000148</text>
+<text x="394" y="737" class="t" fill="#1A1B2E" font-size="13" font-weight="500">阿罗夏</text>
+<rect x="462" y="723" width="138" height="28" rx="6" fill="#E5F2E9"/>
+<text x="528" y="737" class="t" fill="#34A853" font-size="12" text-anchor="end" font-weight="500">10000150</text>
+<text x="532" y="737" class="t" fill="#1A1B2E" font-size="13" font-weight="500">奥黛塔</text>
+
+<!-- 二、版本 7.0 更新说明 -->
+<text x="48" y="814" class="t" fill="#2D6BE4" font-size="18" font-weight="700">二、版本 7.0 更新说明</text>
+<text x="260" y="814" class="t" fill="#8B8DA0" font-size="13">新增角色已在上方对照表中以绿色高亮标注</text>
+
+<rect x="48" y="832" width="1104" height="196" rx="14" fill="#fff" filter="url(#card)"/>
+<rect x="48" y="832" width="4" height="196" rx="2" fill="#2D6BE4"/>
+<text x="72" y="866" class="t" fill="#1A1B2E" font-size="16" font-weight="500">版本 7.0 新增角色</text>
+
+<rect x="72" y="888" width="56" height="24" rx="12" fill="#E5F2E9"/>
+<text x="100" y="904" class="t" fill="#34A853" font-size="11" text-anchor="middle" font-weight="500">新增</text>
+<text x="148" y="904" class="t" fill="#8B8DA0" font-size="13">10000133</text>
+<text x="290" y="904" class="t" fill="#1A1B2E" font-size="14" font-weight="500">桑多涅</text>
+
+<rect x="72" y="924" width="56" height="24" rx="12" fill="#E5F2E9"/>
+<text x="100" y="940" class="t" fill="#34A853" font-size="11" text-anchor="middle" font-weight="500">新增</text>
+<text x="148" y="940" class="t" fill="#8B8DA0" font-size="13">10000148</text>
+<text x="290" y="940" class="t" fill="#1A1B2E" font-size="14" font-weight="500">阿罗夏</text>
+
+<rect x="72" y="960" width="56" height="24" rx="12" fill="#E5F2E9"/>
+<text x="100" y="976" class="t" fill="#34A853" font-size="11" text-anchor="middle" font-weight="500">新增</text>
+<text x="148" y="976" class="t" fill="#8B8DA0" font-size="13">10000150</text>
+<text x="290" y="976" class="t" fill="#1A1B2E" font-size="14" font-weight="500">奥黛塔</text>
+
+<text x="72" y="1006" class="t" fill="#8B8DA0" font-size="12">以上 3 位角色为 7.0 版本新增，已在上方编号对照表中以绿色高亮标注；编号与角色名一一对应，旅行者区分男女双版本。</text>
+
+<!-- 三、版本 7.1 更新说明 -->
+<text x="48" y="1064" class="t" fill="#2D6BE4" font-size="18" font-weight="700">三、版本 7.1 更新说明</text>
+<rect x="48" y="1082" width="1104" height="130" rx="14" fill="#fff" filter="url(#card)"/>
+<rect x="48" y="1082" width="4" height="130" rx="2" fill="#2D6BE4"/>
+<text x="72" y="1116" class="t" fill="#1A1B2E" font-size="16" font-weight="500">版本 7.1 新增角色</text>
+<rect x="72" y="1137" width="56" height="24" rx="12" fill="#E8EEFB"/>
+<text x="100" y="1153" class="t" fill="#2D6BE4" font-size="11" text-anchor="middle">新增</text>
+<text x="148" y="1153" class="t" fill="#8B8DA0" font-size="13">10000140</text>
+<text x="290" y="1153" class="t" fill="#1A1B2E" font-size="14" font-weight="500">沃雅妮莎</text>
+<rect x="72" y="1173" width="56" height="24" rx="12" fill="#E8EEFB"/>
+<text x="100" y="1189" class="t" fill="#2D6BE4" font-size="11" text-anchor="middle">新增</text>
+<text x="148" y="1189" class="t" fill="#8B8DA0" font-size="13">10000143</text>
+<text x="290" y="1189" class="t" fill="#1A1B2E" font-size="14" font-weight="500">薇斯纳</text>
+
+<!-- 相关文档 -->
+<text x="48" y="1244" class="t" fill="#8B8DA0" font-size="12">相关文档：</text>
+<a xlink:href="https://act.mihoyo.com/ys/ugc/tutorial/detail/mh4imrrhzdzi" target="_blank">
+  <text x="48" y="1262" class="t" fill="#2D6BE4" font-size="12" text-decoration="underline">奇匠学院文档：经典模式角色编号一览</text>
+</a>
+
+<!-- 页脚 -->
+<text x="600" y="1284" class="t" fill="#8B8DA0" font-size="11" text-anchor="middle">由 AI 基于官方奇匠学院文档生成。版本：7.1</text>
+</svg>

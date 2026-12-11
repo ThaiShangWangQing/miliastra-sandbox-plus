@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>目录风格 - 卡片版</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 30px;
+        }
+        .directory-container {
+            width: 360px;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+            overflow: hidden;
+        }
+        .directory-header {
+            padding: 20px 24px;
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+            font-size: 17px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .directory-header::before {
+            content: '📋';
+            font-size: 20px;
+        }
+        .directory-tree {
+            padding: 12px 0;
+        }
+        .tree-item {
+            list-style: none;
+            font-size: 14px;
+        }
+        .tree-item a {
+            display: flex;
+            align-items: center;
+            padding: 12px 24px 12px 28px;
+            color: #444;
+            text-decoration: none;
+            transition: all 0.25s ease;
+            cursor: pointer;
+            position: relative;
+            gap: 12px;
+        }
+        .tree-item a:hover {
+            background: linear-gradient(90deg, rgba(17,153,142,0.08), transparent);
+        }
+        .tree-item.parent > a::before {
+            content: '📂';
+            font-size: 16px;
+            transition: transform 0.25s ease;
+        }
+        .tree-item.parent.expanded > a::before {
+            transform: rotate(135deg);
+        }
+        .tree-item.parent > a {
+            font-weight: 600;
+            color: #222;
+        }
+        .tree-item.child > a {
+            padding-left: 52px;
+        }
+        .tree-item.child > a::before {
+            content: '📄';
+            font-size: 14px;
+        }
+        .tree-item.active > a {
+            background: linear-gradient(90deg, rgba(17,153,142,0.15), transparent);
+            color: #11998e;
+        }
+        .tree-item.active > a::before {
+            content: '✅';
+        }
+        .children {
+            display: none;
+            animation: slideDown 0.3s ease;
+        }
+        .children.show {
+            display: block;
+        }
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        /* 徽章样式 */
+        .badge {
+            margin-left: auto;
+            padding: 2px 8px;
+            font-size: 11px;
+            border-radius: 10px;
+            background: #f0f0f0;
+            color: #666;
+        }
+        .badge.new {
+            background: #ffe5e5;
+            color: #ff4d4f;
+        }
+        .badge.changed {
+            background: #fff7e6;
+            color: #fa8c16;
+        }
+    </style>
+</head>
+<body>
+    <div class="directory-container">
+        <div class="directory-header">更新日志目录</div>
+        <ul class="directory-tree">
+            <li class="tree-item parent expanded">
+                <a>概念介绍 <span class="badge changed">3</span></a>
+                <ul class="children show">
+                    <li class="tree-item child"><a href="#概念介绍_资产">资产 <span class="badge new">新</span></a></li>
+                    <li class="tree-item child"><a href="#概念介绍_界面">界面</a></li>
+                    <li class="tree-item child"><a href="#概念介绍_控件">控件</a></li>
+                </ul>
+            </li>
+            <li class="tree-item parent">
+                <a>节点介绍 <span class="badge changed">2</span></a>
+                <ul class="children">
+                    <li class="tree-item child"><a href="#节点介绍_客户端">客户端节点</a></li>
+                    <li class="tree-item child"><a href="#节点介绍_服务器">服务器节点 <span class="badge new">新</span></a></li>
+                </ul>
+            </li>
+            <li class="tree-item parent">
+                <a>附录 <span class="badge changed">2</span></a>
+                <ul class="children">
+                    <li class="tree-item child"><a href="#附录_单位状态">单位状态效果池 <span class="badge new">新</span></a></li>
+                    <li class="tree-item child active"><a href="#附录_角色编号">经典模式角色编号一览</a></li>
+                </ul>
+            </li>
+        </ul>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const parents = document.querySelectorAll('.tree-item.parent');
+            parents.forEach(parent => {
+                parent.querySelector('a').addEventListener('click', function(e) {
+                    e.preventDefault();
+                    parent.classList.toggle('expanded');
+                    const children = parent.querySelector('.children');
+                    children.classList.toggle('show');
+                });
+            });
+
+            const childLinks = document.querySelectorAll('.tree-item.child a');
+            childLinks.forEach(link => {
+                link.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    document.querySelectorAll('.tree-item.active').forEach(el => el.classList.remove('active'));
+                    link.parentElement.classList.add('active');
+                });
+            });
+        });
+    </script>
+</body>
+</html>

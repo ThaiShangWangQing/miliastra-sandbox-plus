@@ -1,0 +1,1548 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>更新日志对比报告</title>
+
+        <style>
+            * { margin: 0; padding: 0; box-sizing: border-box; }
+            body { font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif; background-color: #f5f7fa; line-height: 1.6; }
+            .container { display: flex; min-height: 100vh; }
+            
+            /* 侧边栏样式 */
+            .sidebar {
+                width: 300px;
+                background: #2c3e50;
+                color: #ecf0f1;
+                position: fixed;
+                left: 0;
+                top: 0;
+                height: 100%;
+                overflow-y: auto;
+                transform: translateX(-100%);
+                transition: transform 0.3s ease;
+                z-index: 1000;
+                box-shadow: 2px 0 20px rgba(0,0,0,0.3);
+            }
+            
+            .sidebar.open {
+                transform: translateX(0);
+            }
+            
+            .sidebar-header {
+                padding: 20px;
+                background: linear-gradient(135deg, #34495e 0%, #2c3e50 100%);
+                border-bottom: 1px solid #34495e;
+            }
+            
+            .sidebar-header h2 {
+                font-size: 15px;
+                margin-bottom: 5px;
+                font-weight: 600;
+            }
+            
+            .sidebar-header p {
+                font-size: 12px;
+                opacity: 0.7;
+            }
+            
+            /* 目录树样式 - 参考目录风格_侧边栏版.html */
+            .sidebar-toc {
+                flex: 1;
+                padding: 8px 0;
+            }
+            
+            .directory-tree {
+                list-style: none;
+                padding: 0;
+            }
+            
+            .tree-item {
+                list-style: none;
+                font-size: 13px;
+            }
+            
+            /* 目录链接样式 */
+            .tree-item a {
+                display: flex;
+                align-items: center;
+                padding: 10px 20px 10px 28px;
+                color: #bdc3c7;
+                text-decoration: none;
+                transition: all 0.2s ease;
+                cursor: pointer;
+                position: relative;
+                gap: 10px;
+                border-left: 3px solid transparent;
+            }
+            
+            .tree-item a:hover {
+                background: #34495e;
+                color: #ecf0f1;
+                border-left-color: #3498db;
+            }
+            
+            /* 不同层级目录的左边距 - 增加选择器优先级 */
+            ul.directory-tree li.tree-item.toc-depth-1 > a { padding-left: 20px !important; }
+            ul.directory-tree li.tree-item.toc-depth-2 > a { padding-left: 40px !important; }
+            ul.directory-tree li.tree-item.toc-depth-3 > a { padding-left: 60px !important; }
+            ul.directory-tree li.tree-item.toc-depth-4 > a { padding-left: 80px !important; }
+            ul.directory-tree li.tree-item.toc-depth-5 > a { padding-left: 100px !important; }
+            ul.directory-tree li.tree-item.toc-depth-6 > a { padding-left: 120px !important; }
+            
+            /* 父级目录 - 使用伪元素显示箭头 */
+            .tree-item.parent > a::before {
+                content: '';
+                width: 0;
+                height: 0;
+                border-top: 4px solid transparent;
+                border-bottom: 4px solid transparent;
+                border-left: 5px solid #95a5a6;
+                transition: transform 0.2s ease;
+                margin-right: -8px;
+            }
+            
+            .tree-item.parent.expanded > a::before {
+                transform: rotate(90deg);
+            }
+            
+            .tree-item.parent > a {
+                font-weight: 500;
+            }
+            
+            /* 子级目录样式 - 不使用圆点 */
+            .tree-item.child > a::before {
+                content: none;
+            }
+            
+            /* 变化页面高亮样式 - 绿色字体 */
+            .tree-item.changed > a,
+            .tree-item a.changed-page {
+                color: #27ae60;
+            }
+            
+            .tree-item.changed > a:hover,
+            .tree-item a.changed-page:hover {
+                color: #2ecc71;
+            }
+            
+            /* 子页面变化标记 - 绿色圆点 */
+            .change-dot {
+                color: #27ae60;
+                font-size: 16px;
+                margin-left: 4px;
+                font-weight: bold;
+            }
+            
+            /* 子目录折叠样式 */
+            .children {
+                display: none;
+            }
+            
+            .children.show {
+                display: block;
+            }
+            
+            /* 侧边栏开关按钮 */
+            .sidebar-toggle {
+                position: fixed;
+                left: 0;
+                top: 50%;
+                transform: translateY(-50%);
+                background: #34495e;
+                color: #ecf0f1;
+                border: none;
+                width: 36px;
+                height: 70px;
+                border-radius: 0 6px 6px 0;
+                cursor: pointer;
+                z-index: 1001;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                transition: all 0.3s;
+                box-shadow: 2px 2px 10px rgba(0,0,0,0.2);
+            }
+            
+            .sidebar-toggle:hover {
+                background: #4a6785;
+                width: 42px;
+            }
+            
+            .sidebar-toggle span {
+                font-size: 16px;
+                writing-mode: vertical-rl;
+                text-orientation: mixed;
+                letter-spacing: 2px;
+            }
+            
+            .sidebar-toggle.open {
+                left: 300px;
+            }
+            
+            /* 主内容区域 */
+            .main-content {
+                flex: 1;
+                padding: 20px;
+                transition: margin-left 0.3s ease;
+                margin-left: 0;
+                min-height: 100vh;
+            }
+            
+            .sidebar.open ~ .main-content {
+                margin-left: 300px;
+            }
+            
+            .header { background: linear-gradient(135deg, #4a69bd 0%, #6a5acd 100%); color: white; padding: 30px; border-radius: 12px; margin-bottom: 25px; box-shadow: 0 4px 20px rgba(74, 105, 189, 0.3); }
+            .header h1 { font-size: 26px; margin-bottom: 10px; }
+            .header p { opacity: 0.9; font-size: 14px; }
+            .page-section { background: white; border-radius: 12px; padding: 25px; margin-bottom: 20px; box-shadow: 0 2px 15px rgba(0,0,0,0.08); }
+            .page-title { color: #2d3748; border-bottom: 3px solid #4a69bd; padding-bottom: 12px; margin-bottom: 20px; font-size: 20px; font-weight: 600; }
+            .section-title { color: #fff; padding: 10px 20px; border-radius: 6px; margin: 20px 0 15px; font-size: 15px; display: inline-block; font-weight: 500; }
+            .section-added { background: linear-gradient(135deg, #28a745 0%, #20c997 100%); }
+            .section-removed { background: linear-gradient(135deg, #dc3545 0%, #fd7e14 100%); }
+            .section-modified { background: linear-gradient(135deg, #ffc107 0%, #f59e0b 100%); color: #333 !important; }
+            .section-adjusted { background: linear-gradient(135deg, #17a2b8 0%, #00bcd4 100%); }
+            .section-chapter { background: linear-gradient(135deg, #4a69bd 0%, #6a5acd 100%); }
+            .content-list { list-style: none; padding-left: 0; }
+            .content-list li { margin-bottom: 10px; padding: 12px 15px; background: #f8fafc; border-radius: 8px; border-left: 4px solid #4a69bd; }
+            .content-label { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; margin-right: 8px; color: white; }
+            .chapter-group { margin-bottom: 15px; }
+            .chapter-label { font-weight: 600; color: #4a69bd; margin-bottom: 8px; padding: 8px 12px; background: #e8eef7; border-radius: 6px; display: inline-block; }
+            .node-item { margin-left: 20px; padding: 8px 12px; background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; margin-bottom: 6px; }
+            .modified-text { color: #333; }
+            .old-text { text-decoration: line-through; color: #dc3545; margin-right: 10px; font-weight: 400; }
+            .new-text { color: #28a745; font-weight: 500; }
+            .arrow { color: #666; margin: 0 8px; }
+            .image-inline { display: inline-block; max-width: 200px; max-height: 150px; margin-left: 10px; border-radius: 4px; vertical-align: middle; border: 2px solid #e2e8f0; }
+            .compare-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+            .table-container { margin: 15px 0; overflow-x: auto; border-radius: 8px; border: 1px solid #e2e8f0; }
+            .diff-table { width: 100%; border-collapse: collapse; }
+            .diff-table th { background: #4a69bd; color: white; padding: 12px; text-align: left; font-weight: 500; }
+            .diff-table td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; }
+            .diff-table tr:nth-child(even) { background: #f8fafc; }
+            .diff-table tr:hover { background: #e8eef7; }
+            .stats-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 15px; margin-bottom: 25px; }
+            .stat-item { background: white; padding: 22px; border-radius: 12px; text-align: center; box-shadow: 0 2px 15px rgba(0,0,0,0.08); transition: transform 0.2s; }
+            .stat-item:hover { transform: translateY(-3px); }
+            .stat-value { font-size: 32px; font-weight: bold; color: #4a69bd; }
+            .stat-label { color: #64748b; font-size: 14px; margin-top: 5px; }
+            .toc { display: none; }
+            .no-changes { color: #94a3b8; font-style: italic; padding: 20px; text-align: center; background: #f8fafc; border-radius: 8px; }
+            .node-full-content { margin-left: 20px; padding: 15px; background: #f8fafc; border-radius: 8px; margin-top: 10px; }
+            .node-content-title { font-weight: 600; color: #4a69bd; margin-bottom: 8px; }
+            .code-block { background: #2d2d2d; color: #f8f8f2; padding: 15px; border-radius: 8px; font-family: 'Consolas', 'Monaco', monospace; font-size: 14px; overflow-x: auto; }
+            /* 原始HTML内容样式 */
+            .node-html-content { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; margin-top: 10px; }
+            .node-html-content h2 { color: #2d3748; font-size: 16px; margin: 10px 0; padding-bottom: 8px; border-bottom: 2px solid #4a69bd; }
+            .node-html-content img { max-width: 100%; height: auto; margin: 10px 0; border-radius: 6px; border: 1px solid #e2e8f0; }
+            .node-html-content table { width: 100%; border-collapse: collapse; margin: 15px 0; font-size: 14px; }
+            .node-html-content table th { background: #4a69bd; color: white; padding: 10px; text-align: left; }
+            .node-html-content table td { padding: 8px 10px; border: 1px solid #e2e8f0; }
+            .node-html-content table tr:nth-child(even) { background: #f8fafc; }
+            .node-html-content p { margin: 8px 0; line-height: 1.6; }
+            .node-html-content strong { color: #2d3748; }
+            .chapter-html-content { background: #f0f4ff; border: 2px solid #4a69bd; border-radius: 8px; padding: 15px; margin: 10px 0; }
+            .old-node-html { background: #fff5f5; border-color: #dc3545; }
+            .new-node-html { background: #f0fff0; border-color: #28a745; }
+            .image-compare { display: flex; align-items: center; gap: 20px; margin: 10px 0; }
+            .image-compare-item { text-align: center; }
+            .image-compare-item img { max-width: 100%; border-radius: 6px; border: 2px solid #e2e8f0; }
+            .image-compare-label { font-size: 12px; color: #666; margin-top: 5px; }
+            /* 表格原始HTML样式 */
+            .raw-table-wrapper { overflow-x: auto; margin: 15px 0; border-radius: 8px; border: 1px solid #e2e8f0; }
+            .raw-table-wrapper table { width: 100%; border-collapse: collapse; }
+            .raw-table-wrapper table th { background: #4a69bd; color: white; padding: 12px; text-align: left; font-weight: 500; }
+            .raw-table-wrapper table td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; }
+            .raw-table-wrapper table tr:nth-child(even) { background: #f8fafc; }
+            .raw-table-wrapper table img { max-width: 100%; height: auto; border-radius: 4px; }
+            
+            /* 图片自适应 */
+            img { max-width: 100%; height: auto; cursor: pointer; }
+            
+            /* 图片预览模态框 */
+            .image-modal {
+                display: none;
+                position: fixed;
+                z-index: 2000;
+                padding-top: 50px;
+                left: 0;
+                top: 0;
+                width: 100%;
+                height: 100%;
+                overflow: auto;
+                background-color: rgba(0,0,0,0.9);
+            }
+            
+            .image-modal-content {
+                margin: auto;
+                display: block;
+                max-width: 90%;
+                max-height: 90vh;
+                border-radius: 8px;
+                box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            }
+            
+            .image-modal-content:hover {
+                opacity: 0.9;
+            }
+            
+            .image-modal-close {
+                position: absolute;
+                top: 20px;
+                right: 35px;
+                color: #f1f1f1;
+                font-size: 40px;
+                font-weight: bold;
+                transition: 0.3s;
+                cursor: pointer;
+            }
+            
+            .image-modal-close:hover,
+            .image-modal-close:focus {
+                color: #bbb;
+                text-decoration: none;
+                cursor: pointer;
+            }
+            
+            .image-modal-caption {
+                margin: auto;
+                display: block;
+                width: 80%;
+                max-width: 700px;
+                text-align: center;
+                color: #ccc;
+                padding: 10px 0;
+                height: 50px;
+            }
+            
+            /* 图片点击提示 */
+            .clickable-image {
+                cursor: pointer;
+                transition: transform 0.2s;
+            }
+            
+            .clickable-image:hover {
+                transform: scale(1.02);
+                box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            }
+        </style>
+    
+    <script>
+        function toggleSidebar() {
+            var sidebar = document.getElementById('sidebar');
+            var toggle = document.getElementById('sidebar-toggle');
+            sidebar.classList.toggle('open');
+            toggle.classList.toggle('open');
+        }
+        
+        // 目录展开/折叠功能 - 参考目录风格_侧边栏版.html
+        document.addEventListener('DOMContentLoaded', function() {
+            // 父级目录点击展开/折叠
+            var parents = document.querySelectorAll('.tree-item.parent');
+            parents.forEach(function(parent) {
+                var link = parent.querySelector('a');
+                if (link) {
+                    link.addEventListener('click', function(e) {
+                        // 如果没有href或href是javascript:void(0)，阻止默认行为
+                        if (!link.getAttribute('href') || link.getAttribute('href') === 'javascript:void(0);') {
+                            e.preventDefault();
+                        }
+                        // 切换展开状态
+                        parent.classList.toggle('expanded');
+                        var children = parent.querySelector('.children');
+                        if (children) {
+                            children.classList.toggle('show');
+                        }
+                    });
+                }
+            });
+        });
+        
+        // 图片点击放大功能
+        function setupImageClick() {
+            var modal = document.getElementById('imageModal');
+            var modalImg = document.getElementById('modalImage');
+            var captionText = document.getElementById('modalCaption');
+            
+            // 创建模态框
+            if (!modal) {
+                var modalDiv = document.createElement('div');
+                modalDiv.id = 'imageModal';
+                modalDiv.className = 'image-modal';
+                modalDiv.innerHTML = '<span class="image-modal-close" onclick="closeImageModal()">&times;</span><img class="image-modal-content" id="modalImage"><div class="image-modal-caption" id="modalCaption"></div>';
+                document.body.appendChild(modalDiv);
+                modal = modalDiv;
+                modalImg = document.getElementById('modalImage');
+                captionText = document.getElementById('modalCaption');
+                
+                // 点击模态框背景关闭
+                modal.addEventListener('click', function(e) {
+                    if (e.target === modal) {
+                        closeImageModal();
+                    }
+                });
+                
+                // ESC键关闭
+                document.addEventListener('keydown', function(e) {
+                    if (e.key === 'Escape' && modal.style.display === 'block') {
+                        closeImageModal();
+                    }
+                });
+            }
+            
+            // 为所有图片添加点击事件
+            var images = document.querySelectorAll('img');
+            images.forEach(function(img) {
+                img.style.cursor = 'pointer';
+                img.addEventListener('click', function() {
+                    modal.style.display = 'block';
+                    modalImg.src = this.src;
+                    captionText.innerHTML = this.alt || this.title || '图片预览';
+                    document.body.style.overflow = 'hidden';
+                });
+            });
+        }
+        
+        function closeImageModal() {
+            var modal = document.getElementById('imageModal');
+            if (modal) {
+                modal.style.display = 'none';
+                document.body.style.overflow = 'auto';
+            }
+        }
+        
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            setupImageClick();
+        });
+    </script>
+</head>
+<body>
+    <button id="sidebar-toggle" class="sidebar-toggle" onclick="toggleSidebar()">
+        <span>目录</span>
+    </button>
+    
+    <div id="sidebar" class="sidebar">
+        <div class="sidebar-header">
+            <h2>更新日志对比</h2>
+            <p>版本: 月之八 → 7.0</p>
+        </div>
+        <div class="sidebar-toc">
+            <ul class="directory-tree">
+    <li class="tree-item toc-depth-1 child last-level changed">
+        <a href="#更新日志" class="changed-page">更新日志</a>
+    </li>
+    <li class="tree-item toc-depth-1 child last-level">
+        <a href="javascript:void(0);">读前须知</a>
+    </li>
+    <li class="tree-item toc-depth-1 parent">
+        <a href="javascript:void(0);">界面介绍<span class="change-dot">·</span></a>
+        <ul class="children">
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">整体界面</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level changed">
+                <a href="#界面介绍_地形编辑" class="changed-page">地形编辑</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">实体摆放</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">元件库</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">战斗预设</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level changed">
+                <a href="#界面介绍_关卡设置" class="changed-page">关卡设置</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">试玩</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">多人试玩</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">千星沙箱</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">资产导入导出</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">撤销与还原</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">奇域资产中心</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level changed">
+                <a href="#界面介绍_编辑工具" class="changed-page">编辑工具</a>
+            </li>
+        </ul>
+    </li>
+    <li class="tree-item toc-depth-1 parent">
+        <a href="javascript:void(0);">概念介绍<span class="change-dot">·</span></a>
+        <ul class="children">
+            <li class="tree-item toc-depth-2 parent">
+                <a href="javascript:void(0);">单位<span class="change-dot">·</span></a>
+                <ul class="children">
+                    <li class="tree-item toc-depth-3 parent changed">
+                        <a href="#概念介绍_单位_玩家" class="changed-page">玩家</a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">复苏</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">角色</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 parent">
+                        <a href="javascript:void(0);">造物</a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">复杂造物</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="tree-item toc-depth-3 parent">
+                        <a href="javascript:void(0);">物件</a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">水物件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">白盒物件</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">本地投射物</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">关卡</a>
+                    </li>
+                </ul>
+            </li>
+            <li class="tree-item toc-depth-2 parent">
+                <a href="javascript:void(0);">功能<span class="change-dot">·</span></a>
+                <ul class="children">
+                    <li class="tree-item toc-depth-3 parent">
+                        <a href="javascript:void(0);">基础信息<span class="change-dot">·</span></a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">变换、原生碰撞、可见性和创建设置</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level changed">
+                                <a href="#概念介绍_功能_基础信息_模型" class="changed-page">模型</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">阵营</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">单位标签</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">实体布设组</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">负载优化</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">数据复制粘贴</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="tree-item toc-depth-3 parent">
+                        <a href="javascript:void(0);">特化配置<span class="change-dot">·</span></a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level changed">
+                                <a href="#概念介绍_功能_特化配置_基础战斗属性" class="changed-page">基础战斗属性</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level changed">
+                                <a href="#概念介绍_功能_特化配置_仇恨配置" class="changed-page">仇恨配置</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">受击盒设置</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">战斗设置</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">能力单元</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">常规设置</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="tree-item toc-depth-3 parent">
+                        <a href="javascript:void(0);">通用组件<span class="change-dot">·</span></a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">选项卡</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level changed">
+                                <a href="#概念介绍_功能_通用组件_基础运动器" class="changed-page">基础运动器</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">操控运动器</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">碰撞触发器</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">自定义变量</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">投射运动器</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">角色扰动装置</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">单位状态</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">全局计时器</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">定时器</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">命中检测</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">额外碰撞</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">跟随运动器</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">特效播放</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">自定义挂接点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">碰撞触发源</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">音效播放器</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">铭牌</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">文本气泡</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">背包组件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">战利品</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">商店组件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">扫描标签</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">小地图标识</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">光源</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">寻路阻挡</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">物件镜头</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">光标碰撞盒</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="tree-item toc-depth-3 parent changed">
+                        <a href="#概念介绍_功能_节点图" class="changed-page">节点图</a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">基础概念</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">节点图编辑指引</a>
+                            </li>
+                        </ul>
+                    </li>
+                </ul>
+            </li>
+            <li class="tree-item toc-depth-2 parent">
+                <a href="javascript:void(0);">资产<span class="change-dot">·</span></a>
+                <ul class="children">
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">特效</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">预设状态</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">技能动画</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 parent changed">
+                        <a href="#概念介绍_资产_界面控件" class="changed-page">界面控件<span class="change-dot">·</span></a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">交互按钮界面控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level changed">
+                                <a href="#概念介绍_资产_界面控件_道具展示界面控件" class="changed-page">道具展示界面控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">文本框界面控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">弹窗界面控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">进度条界面控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">计时器界面控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">计分板界面控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">卡牌选择器界面控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">界面动效控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">全屏界面动效控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level changed">
+                                <a href="#概念介绍_资产_界面控件_图片控件" class="changed-page">图片控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">自定义按钮控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">自定义开关控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level changed">
+                                <a href="#概念介绍_资产_界面控件_悬浮交互页控件" class="changed-page">悬浮交互页控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level changed">
+                                <a href="#概念介绍_资产_界面控件_特殊数字控件" class="changed-page">特殊数字控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">图文输入框控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level changed">
+                                <a href="#概念介绍_资产_界面控件_状态显示区控件" class="changed-page">状态显示区控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">消息队列控件</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">自定义小地图控件</a>
+                            </li>
+                        </ul>
+                    </li>
+                </ul>
+            </li>
+            <li class="tree-item toc-depth-2 parent">
+                <a href="javascript:void(0);">高级概念<span class="change-dot">·</span></a>
+                <ul class="children">
+                    <li class="tree-item toc-depth-3 parent">
+                        <a href="javascript:void(0);">界面控件组管理<span class="change-dot">·</span></a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level changed">
+                                <a href="#概念介绍_高级概念_界面控件组管理_界面布局" class="changed-page">界面布局</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">界面控件组</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">素材库</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">主镜头</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 parent">
+                        <a href="javascript:void(0);">外围系统</a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">排行榜</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">竞技段位</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">成就</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">关卡结算</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">奇域礼盒</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">奇域任务</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">先行体验</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">奇匠订阅</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="tree-item toc-depth-3 parent">
+                        <a href="javascript:void(0);">资源系统</a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">道具</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">装备</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">货币</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">背包</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">掉落物</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">商店</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="tree-item toc-depth-3 parent">
+                        <a href="javascript:void(0);">技能<span class="change-dot">·</span></a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">技能资源</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">复杂造物技能</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">关键行为</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level changed">
+                                <a href="#概念介绍_高级概念_技能_技能变量" class="changed-page">技能变量</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">技能属性组</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">技能预瞄准</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">角色操控技能</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">职业</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">单位状态</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">预设点</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">护盾</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">路径</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">特效器</a>
+                    </li>
+                </ul>
+            </li>
+            <li class="tree-item toc-depth-2 parent">
+                <a href="javascript:void(0);">其它概念</a>
+                <ul class="children">
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">局内存档</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">多语言文本</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">语音和文字聊天</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">背景音乐</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">环境配置</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">元件组</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">场景生成模板</a>
+                    </li>
+                </ul>
+            </li>
+        </ul>
+    </li>
+    <li class="tree-item toc-depth-1 parent">
+        <a href="javascript:void(0);">节点介绍</a>
+        <ul class="children">
+            <li class="tree-item toc-depth-2 parent">
+                <a href="javascript:void(0);">服务器节点</a>
+                <ul class="children">
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">执行节点</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">事件节点</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">流程控制节点</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">查询节点</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">运算节点</a>
+                    </li>
+                </ul>
+            </li>
+            <li class="tree-item toc-depth-2 parent">
+                <a href="javascript:void(0);">客户端节点</a>
+                <ul class="children">
+                    <li class="tree-item toc-depth-3 parent">
+                        <a href="javascript:void(0);">角色技能节点图</a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">查询节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">运算节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">执行节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">流程控制节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">其它节点</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="tree-item toc-depth-3 parent">
+                        <a href="javascript:void(0);">造物技能节点图</a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">查询节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">运算节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">执行节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">流程控制节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">其它节点</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="tree-item toc-depth-3 parent">
+                        <a href="javascript:void(0);">造物状态节点图</a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">查询节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">运算节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">执行节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">流程控制节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">其它节点</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="tree-item toc-depth-3 parent">
+                        <a href="javascript:void(0);">造物状态决策节点图</a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">查询节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">运算节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">执行节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">流程控制节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">其它节点</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="tree-item toc-depth-3 parent">
+                        <a href="javascript:void(0);">角色操控技能节点图</a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">查询节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">运算节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">执行节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">流程控制节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">其它节点</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="tree-item toc-depth-3 parent">
+                        <a href="javascript:void(0);">过滤器节点图</a>
+                        <ul class="children">
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">查询节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">运算节点</a>
+                            </li>
+                            <li class="tree-item toc-depth-4 child last-level">
+                                <a href="javascript:void(0);">其它节点</a>
+                            </li>
+                        </ul>
+                    </li>
+                </ul>
+            </li>
+        </ul>
+    </li>
+    <li class="tree-item toc-depth-1 parent">
+        <a href="javascript:void(0);">辅助功能</a>
+        <ul class="children">
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">负载计算功能</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">风险检查功能</a>
+            </li>
+        </ul>
+    </li>
+    <li class="tree-item toc-depth-1 parent">
+        <a href="javascript:void(0);">附录<span class="change-dot">·</span></a>
+        <ul class="children">
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">能力单元效果</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">造物行为模式图鉴</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">造物行为模式的未入战行为</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level">
+                <a href="javascript:void(0);">造物技能说明</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level changed">
+                <a href="#附录_单位状态效果池" class="changed-page">单位状态效果池</a>
+            </li>
+            <li class="tree-item toc-depth-2 parent">
+                <a href="javascript:void(0);">节点图高级特性<span class="change-dot">·</span></a>
+                <ul class="children">
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">泛型引脚</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level changed">
+                        <a href="#附录_节点图高级特性_节点图变量" class="changed-page">节点图变量</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level changed">
+                        <a href="#附录_节点图高级特性_复合节点" class="changed-page">复合节点</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">节点图日志</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">客户端节点图日志</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">复合节点图日志</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">信号</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">字典</a>
+                    </li>
+                    <li class="tree-item toc-depth-3 child last-level">
+                        <a href="javascript:void(0);">结构体</a>
+                    </li>
+                </ul>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level changed">
+                <a href="#附录_编辑项范围限制" class="changed-page">编辑项范围限制</a>
+            </li>
+            <li class="tree-item toc-depth-2 child last-level changed">
+                <a href="#附录_经典模式角色编号一览" class="changed-page">经典模式角色编号一览</a>
+            </li>
+        </ul>
+    </li>
+</ul>
+        </div>
+    </div>
+    
+    <div class="main-content">
+        <div class="header">
+            <h1>更新日志对比报告</h1>
+            <p>版本对比: 月之八 → 7.0</p>
+            <p>生成时间: 2026年08月12日 08:59:59</p>
+        </div>
+        <div class="stats-box">
+            <div class="stat-item"><div class="stat-value">23</div><div class="stat-label">有变化的页面</div></div>
+            <div class="stat-item"><div class="stat-value">0</div><div class="stat-label">节点页面</div></div>
+            <div class="stat-item"><div class="stat-value">23</div><div class="stat-label">普通页面</div></div>
+            <div class="stat-item"><div class="stat-value">0</div><div class="stat-label">新增页面</div></div>
+            <div class="stat-item"><div class="stat-value">261</div><div class="stat-label">新增内容</div></div>
+            <div class="stat-item"><div class="stat-value">89</div><div class="stat-label">删除内容</div></div>
+            <div class="stat-item"><div class="stat-value">0</div><div class="stat-label">修改内容</div></div>
+            <div class="stat-item"><div class="stat-value">0</div><div class="stat-label">调整内容</div></div>
+        </div>
+        <div class="page-section" id="更新日志">
+            <h2 class="page-title">更新日志</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><h2 id="Nl66AhBTFoS8GNwAIqt17w" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>一、内容新增</span></h2></div>
+                <div><span>本次更新无新增章节</span></p></div>
+                <div><h2 id="NU2P0yfPUNwL84oZvGK61G" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>二、内容修改</span></h2></div>
+                <div><h3 id="Nvq5_UOUHSagRsoSe6kmPb" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>1.测距功能</span></h3></div>
+                <div><span>在编辑工具中新增加了测距功能</span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mhmegu0f0cso">编辑工具</a></span></span></p></div>
+                <div><h3 id="NWIGmkyHHMYnBp8kDAfQ1F" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>2.界面控件迭代</span></h3></div>
+                <div><span>界面控件进行了部分功能的迭代和优化</span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mhnapxrumtzy">界面控件</a></span></span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mhjja1ipq9ck">道具展示界面控件</a></span></span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mh2oih9jou22">图片控件</a></span></span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mh2u2e9o3jn6">悬浮交互页控件</a></span></span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mhkwucr8awfq">特殊数字控件</a></span></span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mh4ve00q4j14">状态显示区控件</a></span></span></p></div>
+                <div><h3 id="NVAxgoySkqXS2w4CnIpf9i" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>3.附录</span></h3></div>
+                <div><span>对部分编辑项范围限制进行了修改</span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mh74ae9fsg8i">编辑项范围限制</a></span></span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mh4imrrhzdzi">经典模式角色编号一览</a></span></span></p></div>
+                <div><span>单位状态效果池优化了分类</span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mhou93r2pxv2">单位状态效果池</a></span></span></p></div>
+                <div><h3 id="NJvNl_WSpxTYPcQYvsByec" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>4.其它修改</span></h3></div>
+                <div><span>根据奇匠们的建议反馈，对综合指南中存在描述不清晰、有错别字的内容进行了勘误修改</span></p></div>
+                <div><span>对一些需要额外说明的内容进行了补充，包含</span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mhwe1n94b1x6">地形编辑</a></span></span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mhn9vpia00qc">关卡设置</a></span></span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mhctmgi51lpo">玩家</a></span></span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mhw9ut96q96y">仇恨配置</a></span></span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mhhzqw98264i">技能变量</a></span></span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mhtshailzs7w">节点图变量</a></span></span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mhty17iqeht0">复合节点</a></span></span></p></div>
+            </div>
+        </div>
+        <div class="page-section" id="概念介绍_功能_基础信息_模型">
+            <h2 class="page-title">概念介绍\功能\基础信息\模型</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><p>注意：组件中的透明度参数取值范围为0-100的整数，而对于节点【修改模型颜色和材质】中的【颜色透明度】参数，取值范围也为0-100的整数，如果输入或传入的是浮点数，则会在实际生效时将该浮点数向下取整生效</p><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhrutdio6904/374fe98e-3af1-4c2f-a1de-cf0502b965f1.undefined" alt="注意：组件中的透明度参数取值范围为0-100的整数，而对于节点【修改模型颜色和材质】中的【颜色透明度】参数，取值范围也为0-100的整数，如果输入或传入的是浮点数，则会在实际生效时将该浮点数向下取整生效" style="aspect-ratio:auto;"></div>
+            </div>
+        </div>
+        <div class="page-section" id="概念介绍_功能_特化配置_仇恨配置">
+            <h2 class="page-title">概念介绍\功能\特化配置\仇恨配置</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><span style="color: rgba(89,111,254,1)"><em>仇恨转移倍率</em></span><span>：全局的仇恨转移倍率，默认为1.2（即超过当前仇恨目标1.2倍的仇恨值时会发生仇恨转移）。这个值不能小于等于1</span></p></div>
+            </div>
+            <div class="section-title section-removed">删除内容</div>
+            <div class="content-list">
+                <div><span class="old-text"><span style="color: rgba(89,111,254,1)"><em>仇恨转移倍率</em></span><span>：全局的仇恨转移倍率，默认为1.2（即超过当前仇恨目标1.2倍的仇恨值时会发生仇恨转移）。这个值不能小于等于0</span></p></span></div>
+            </div>
+        </div>
+        <div class="page-section" id="概念介绍_功能_特化配置_基础战斗属性">
+            <h2 class="page-title">概念介绍\功能\特化配置\基础战斗属性</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><h2 id="N1RtaxWCtCUaq5FBTlRcaK" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>2.固定属性</span></h2></div>
+            </div>
+            <div class="section-title section-removed">删除内容</div>
+            <div class="content-list">
+                <div><span class="old-text"><h2 id="N1RtaxWCtCUaq5FBTlRcaK" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>2.等级属性</span></h2></span></div>
+            </div>
+        </div>
+        <div class="page-section" id="概念介绍_功能_节点图">
+            <h2 class="page-title">概念介绍\功能\节点图</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><p>入口位于：实体或元件的详情编辑页-节点图配置页签</p><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhjwjrr5n73i/b61605af-0959-4113-aa6a-9256f390768d.png" alt="入口位于：实体或元件的详情编辑页-节点图配置页签" style="width: 1516px;aspect-ratio:1.742528735632184;"></div>
+            </div>
+            <div class="section-title section-removed">删除内容</div>
+            <div class="content-list">
+                <div><span class="old-text"><p>入口位于：实体或元件的详情编辑页-节点图页签</p><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhjwjrr5n73i/b61605af-0959-4113-aa6a-9256f390768d.png" alt="入口位于：实体或元件的详情编辑页-节点图页签" style="width: 1516px;aspect-ratio:1.742528735632184;"></span></div>
+            </div>
+        </div>
+        <div class="page-section" id="概念介绍_功能_通用组件_基础运动器">
+            <h2 class="page-title">概念介绍\功能\通用组件\基础运动器</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><span>描述绕某个旋转轴匀速旋转的运动器，旋转轴基于相对坐标系。</span></p></div>
+            </div>
+            <div class="section-title section-removed">删除内容</div>
+            <div class="content-list">
+                <div><span class="old-text"><span>描述绕某个旋转轴匀速旋转的运动器，旋转轴基于世界坐标系。</span></p></span></div>
+            </div>
+        </div>
+        <div class="page-section" id="概念介绍_单位_玩家">
+            <h2 class="page-title">概念介绍\单位\玩家</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><span>通用组件页签，可在此页签给玩家实体添加组件，或查看已添加的组件</span></p></div>
+            </div>
+            <div class="section-title section-removed">删除内容</div>
+            <div class="content-list">
+                <div><span class="old-text"><span>组件页签，可在此页签给玩家实体添加组件，或查看已添加的组件</span></p></span></div>
+            </div>
+        </div>
+        <div class="page-section" id="概念介绍_资产_界面控件">
+            <h2 class="page-title">概念介绍\资产\界面控件</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><h1 id="NjzXs7gxOYSjaS4nRcin7J" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>五、额外说明</span></h1></div>
+                <div><h2 id="NkHy48Kw1uh6Zu-dnTTINI" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>1.搜索筛选功能</span></h2></div>
+                <div><p>所有控件支持按控件名称、ID进行搜索，按类型进行筛选</p><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhnapxrumtzy/b49b7ffe-f48c-4a00-b9ee-46be1e94ac7d.png" alt="所有控件支持按控件名称、ID进行搜索，按类型进行筛选" style="width: 211px;aspect-ratio:0.6393939393939394;"></div>
+                <div><h2 id="N_C6ybCezDRhTxZxCKAyPh" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>2.控件可填入变量迭代</span></h2></div>
+                <div><p>各个控件可填入变量的输入区域支持选列表、字典、结构体内的变量</p><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhnapxrumtzy/55d66ab8-c75c-4aae-ba67-a2bc6e354a07.png" alt="各个控件可填入变量的输入区域支持选列表、字典、结构体内的变量" style="width: 391px;aspect-ratio:0.8162839248434238;"></div>
+            </div>
+        </div>
+        <div class="page-section" id="概念介绍_资产_界面控件_图片控件">
+            <h2 class="page-title">概念介绍\资产\界面控件\图片控件</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><h3 id="NnoLIiweKmJwQVZ8_YLtSb" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><strong><span>(3)</span></strong><span>图片控件的颜色配置</span></h3></div>
+                <div><span>所有图片源类型均支持配置颜色</span></p></div>
+                <div><p>注：若为素材组，则无法被填充颜色</p><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mh2oih9jou22/323156cf-c9f9-46f4-a45b-3a9e7398ad50.png" alt="注：若为素材组，则无法被填充颜色" style="width: 275px;aspect-ratio:1.354679802955665;"></div>
+            </div>
+        </div>
+        <div class="page-section" id="概念介绍_资产_界面控件_悬浮交互页控件">
+            <h2 class="page-title">概念介绍\资产\界面控件\悬浮交互页控件</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mh2u2e9o3jn6/ed4941f7-924e-44cd-ad69-e980586c3fb2.png" alt="" style="width: 2254px;aspect-ratio:1.7804107424960505;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mh2u2e9o3jn6/a5aa5195-f83d-44be-b41a-c93cd9c1ba59.png" alt="" style="width: 2241px;aspect-ratio:1.7771609833465503;"></div>
+                <div><h2 id="N2cHvh01DAbxStG5W2QjU7" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>3.单选项视窗</span></h2></div>
+                <div><h1 id="NYlui-uQlT3iA3xQIzQdSv" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>五、悬浮交互页控件与手柄导航</span></h1></div>
+                <div><h2 id="NDo2gTtrF2XVjnK-BIzxfi" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>1.支持手柄导航的控件</span></h2></div>
+                <div><p>交互按钮，道具展示，自定义按钮，自定义开关这类可交互的界面控件被添加至悬浮交互页内时，会额外提供【手柄导航】的配置，此外：页签，单选项视窗，文本视窗这些仅能在悬浮交互页中使用的控件，也支持【手柄导航】的配置。</p><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mh2u2e9o3jn6/89a0acf5-675a-4e05-a906-1d7f124e7ead.png" alt="交互按钮，道具展示，自定义按钮，自定义开关这类可交互的界面控件被添加至悬浮交互页内时，会额外提供【手柄导航】的配置，此外：页签，单选项视窗，文本视窗这些仅能在悬浮交互页中使用的控件，也支持【手柄导航】的配置。" style="width: 425px;aspect-ratio:1.7932489451476794;"></div>
+                <div><h2 id="NC58iFKsdBlaouz2Br5tGj" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>2.手柄导航提示</span></h2></div>
+                <div><span>如图所示，在悬浮交互页控件中，左下框内类型的控件可以被设置为手柄导航的对象，若希望控件能够被手柄摇杆导航选中，可开启“可被手柄导航选中”开关。</span></p></div>
+                <div><p>控件在成为手柄导航对象后，会以图中的箭头提示，可以选择导航提示箭头的样式，朝向以及位置偏移。</p><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mh2u2e9o3jn6/bfa4adc6-36ea-4439-9dd9-34532f0b212f.png" alt="控件在成为手柄导航对象后，会以图中的箭头提示，可以选择导航提示箭头的样式，朝向以及位置偏移。" style="width: 424.94px;aspect-ratio:1.7890295358649788;"></div>
+                <div><h2 id="NYXf-P8sWORrdA97joZAdk" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>3.手柄导航的规则</span></h2></div>
+                <div><span>可以通过图示中 向左/向右/向上/向下 的参数，指定当手柄导航焦点位于当前控件时，玩家向左/向右/向上/向下推动摇杆后，希望焦点移动到的目标控件对象。</span></p></div>
+                <div><span>默认导航规则为：移动到当前摇杆方向上中心点距离最近的控件。</span></p></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mh2u2e9o3jn6/63f45ad4-4737-42d4-aae4-67ef39f1c0d1.png" alt="可通过控件列表指定希望跳转到的控件对象，或者不进行跳转。" style="width: 446px;aspect-ratio:1.7768924302788844;"></div>
+                <div><h2 id="NS1ynjpC-_q54xdsZmrL3z" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>4.导航焦点与按键</span></h2></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mh2u2e9o3jn6/a07b6d6d-dcb9-4f5c-a411-954ffd94a336.png" alt="除页签，文本视窗外的控件在成为手柄导航的对象时，均能够响应固定确认按键或（取决于玩家的系统按键设置），若控件自身额外配置了快捷键，则还能同时响应手柄快捷键。" style="width: 50px;aspect-ratio:1;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mh2u2e9o3jn6/2d79fc16-6041-42ef-86c2-eb752d090f0d.png" alt="除页签，文本视窗外的控件在成为手柄导航的对象时，均能够响应固定确认按键或（取决于玩家的系统按键设置），若控件自身额外配置了快捷键，则还能同时响应手柄快捷键。" style="width: 50px;aspect-ratio:1;"></div>
+                <div><h2 id="N4D0rIilR4iiOgRWMxzbC5" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>5.手柄端界面适配设计教学</span></h2></div>
+                <div><span>关于手柄端玩法界面设计的更多说明，可参考教程：</span></p></div>
+                <div><span><span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial/course/detail/mhjobxrdykym">界面控件——手柄适配引导</a></span></span></p></div>
+            </div>
+            <div class="section-title section-removed">删除内容</div>
+            <div class="content-list">
+                <div style="margin:10px 0;"><span class="old-text"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mh2u2e9o3jn6/8c753386-cfe5-4522-b60f-5d5e1f1701d5.png" alt="" style="width: 2254px;aspect-ratio:1.776201733648542;"></span></div>
+                <div style="margin:10px 0;"><span class="old-text"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mh2u2e9o3jn6/59e34f19-0591-4492-a996-2196707bd24a.png" alt="" style="width: 2264px;aspect-ratio:1.7982525814138204;"></span></div>
+                <div><span class="old-text"><h2 id="N2cHvh01DAbxStG5W2QjU7" data-block-mark="{}" class="no-font-size">(3)单选项视窗</h2></span></div>
+            </div>
+        </div>
+        <div class="page-section" id="概念介绍_资产_界面控件_特殊数字控件">
+            <h2 class="page-title">概念介绍\资产\界面控件\特殊数字控件</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><span>经典模式也可以配置特殊数字控件了</span></p></div>
+                <div><span>在数据来源为单位状态时，可选择监听模式</span></p></div>
+                <div>监听实体变量：显示指定实体的指定单位状态的数据</div>
+                <div>监听父级：需要与状态显示区控件配合使用，显示状态显示区分配的的对应单位状态（可以实现不同来源的单位状态区分显示在不同槽位）</div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhkwucr8awfq/e3e8209d-78f6-455b-9da0-9eb3116defb2.png" alt="特殊数字控件" style="width: 289px;aspect-ratio:0.8376811594202899;"></div>
+                <div><h1 id="NOt6qq991CgE8CQyvE5zc-" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><strong><span>三、额外说明</span></strong></h1></div>
+                <div><span>经典模式也可以配置特殊数字控件了</span></p></div>
+                <div><span>在数据来源为单位状态时，可选择监听模式</span></p></div>
+                <div>监听实体变量：显示指定实体的指定单位状态的数据</div>
+                <div>监听父级：需要与状态显示区控件配合使用，显示状态显示区分配的的对应单位状态（可以实现不同来源的单位状态区分显示在不同槽位）</div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhkwucr8awfq/26548fab-679b-41cc-9d66-096687e8e14a.png" alt="" style="width: 289px;aspect-ratio:0.8376811594202899;"></div>
+            </div>
+        </div>
+        <div class="page-section" id="概念介绍_资产_界面控件_状态显示区控件">
+            <h2 class="page-title">概念介绍\资产\界面控件\状态显示区控件</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mh4ve00q4j14/8583b9ff-e4f9-437b-b6f9-888551a84781.png" alt="" style="width: 1922px;aspect-ratio:1.7812789620018536;"></div>
+                <div><h1 id="NV_viO8zGDNbmpmZ3WhxY_" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><strong><span>四、额外说明</span></strong></h1></div>
+                <div><span>经典模式也可以配置特殊数字控件了</span></p></div>
+                <div><p>状态显示区控件新增施加来源不同时堆叠显示开关，关闭堆叠显示后，在不同槽位的同类型的单位状态会区分显示，需要与特殊数字控件的监听父级模式配合使用</p><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mh4ve00q4j14/4cc48d8d-bfb6-42fa-b90c-f44fd2b161f5.png" alt="状态显示区控件新增施加来源不同时堆叠显示开关，关闭堆叠显示后，在不同槽位的同类型的单位状态会区分显示，需要与特殊数字控件的监听父级模式配合使用" style="width: 300px;aspect-ratio:0.5847953216374269;"></div>
+            </div>
+            <div class="section-title section-removed">删除内容</div>
+            <div class="content-list">
+                <div style="margin:10px 0;"><span class="old-text"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mh4ve00q4j14/126b5870-b784-4e63-b545-cc8690e35a13.png" alt="" style="width: 1922px;aspect-ratio:1.7812789620018536;"></span></div>
+            </div>
+        </div>
+        <div class="page-section" id="概念介绍_资产_界面控件_道具展示界面控件">
+            <h2 class="page-title">概念介绍\资产\界面控件\道具展示界面控件</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><span style="color: rgba(24,26,35,1)">可选取玩家自身，玩家1-8，关卡上的某个浮点数类型的自定义变量</span></p></div>
+            </div>
+        </div>
+        <div class="page-section" id="概念介绍_高级概念_技能_技能变量">
+            <h2 class="page-title">概念介绍\高级概念\技能\技能变量</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div>3.角色倒下后技能变量值会被置为0</p></div>
+            </div>
+        </div>
+        <div class="page-section" id="概念介绍_高级概念_界面控件组管理_界面布局">
+            <h2 class="page-title">概念介绍\高级概念\界面控件组管理\界面布局</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><h3 id="Nkn7lSz5YkCjTfFDzEECTD" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>(5)控件锚点外显</span></h3></div>
+                <div><p>控件锚点在编辑画布中可常驻显示，点击拖拽可修改锚点位置</p><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhozt0r74ng6/0f522368-24ee-47d3-bd05-f43045e0d832.png" alt="控件锚点在编辑画布中可常驻显示，点击拖拽可修改锚点位置" style="width: 203px;aspect-ratio:1.015;"></div>
+            </div>
+        </div>
+        <div class="page-section" id="界面介绍_关卡设置">
+            <h2 class="page-title">界面介绍\关卡设置</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><span>a.环境等级将影响非角色产生的部分反应的伤害系数，等级越高系数越大</span></p></div>
+                <div><span>b.相关元素反应包括超载、超导、感电、燃烧、扩散、碎冰、绽放、超绽放、烈绽放、超激化、蔓激化</span></p></div>
+            </div>
+            <div class="section-title section-removed">删除内容</div>
+            <div class="content-list">
+                <div><span class="old-text">a.环境等级将影响非角色产生的草/雷元素反应的伤害系数，等级越高系数越大</p></span></div>
+                <div><span class="old-text">b.相关元素反应包括超载、超导、感电、燃烧、绽放、超绽放、烈绽放、超激化、蔓激化</p></span></div>
+            </div>
+        </div>
+        <div class="page-section" id="界面介绍_地形编辑">
+            <h2 class="page-title">界面介绍\地形编辑</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div>关卡存档创建时，会自动在世界坐标(0,-1.25,0)的位置创建一个大小为100x100的地形。</p></div>
+            </div>
+            <div class="section-title section-removed">删除内容</div>
+            <div class="content-list">
+                <div><span class="old-text">关卡存档创建时，会自动在世界坐标(0,0,0)的位置创建一个大小为100x100的地形。</p></span></div>
+            </div>
+        </div>
+        <div class="page-section" id="界面介绍_编辑工具">
+            <h2 class="page-title">界面介绍\编辑工具</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><h1 id="N7Rpd7frBBxv0TcC596Ee_" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>八、测距功能</span></h1></div>
+                <div><span>测距工具是内置于编辑器中可以进行距离测量的功能</span></p></div>
+                <div><h2 id="N_1akzcXW7Q5prJ7bEsw9r" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>2.工具入口</span></h2></div>
+                <div><span>右键菜单 → 测距线 → 【添加测距线】</span></p></div>
+                <div><p>点击【添加测距线】进入测距模式，可以用光标左键对地面点击选点，界面上会显示两点之间的距离</p><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhmegu0f0cso/7fb0351e-481c-4d5f-a915-719eccc6efbe.png" alt="点击【添加测距线】进入测距模式，可以用光标左键对地面点击选点，界面上会显示两点之间的距离" style="width: 1384px;aspect-ratio:1.3608652900688298;"></div>
+                <div><h2 id="NfkiCIBJrory8CAJCaYSfU" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>3.去除测距线</span></h2></div>
+                <div><span>方式一：可以对单条线进行删除</span></p></div>
+                <div><p>方式二：右键菜单 → 测距线 → 【全部删除】，可以删除所有的测距线</p><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhmegu0f0cso/e2ec29cf-5765-41f4-b22e-6c22226131f6.png" alt="方式二：右键菜单 → 测距线 → 【全部删除】，可以删除所有的测距线" style="width: 625px;aspect-ratio:3.1565656565656566;"></div>
+                <div><h2 id="N4RIyoUsWAXcCcUWjFVLL6" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}" class="no-font-size"><span>4.编辑器设置</span></h2></div>
+                <div><p>可以在设置里调整测距线是否常驻显示</p><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhmegu0f0cso/ed3a68cd-772e-4886-8d10-380d57d86240.png" alt="可以在设置里调整测距线是否常驻显示" style="width: 311px;aspect-ratio:0.9810725552050473;"></div>
+            </div>
+        </div>
+        <div class="page-section" id="附录_单位状态效果池">
+            <h2 class="page-title">附录\单位状态效果池</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div>最终值=（基础值+变更量）*（1+调整率）* 倍率 + 修正值</p></div>
+                <div>说明：其中某些单位状态有动态的版本，用节点动态修改单位状态的方法可以参考<span class="CardKMLink"><a target="_blank" rel="noopener noreferrer nofollow" href="/ys/ugc/tutorial//detail/mh6rh59iil2i">单位状态</a></span>中</p></div>
+                <div>三、单位状态的运行 —— 2.以服务器节点管理 —— 单位状态参数字典的使用</p></div>
+                <div><h1 id="NiQMw2tqArMiKZlzKdJwKV" data-block-mark="{}" class="no-font-size">一、基础属性</h1></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/d5c5cc53-7917-44f8-99e4-dbd8cf0caa63.png" alt="" style="width: 495px;aspect-ratio:4.342105263157895;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/f08e85a7-77a6-46db-a33a-59b794e56ca0.png" alt="" style="width: 503px;aspect-ratio:4.451327433628318;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/91c1ae42-4eb9-43a3-ab61-b97ed651a351.png" alt="" style="width: 499px;aspect-ratio:4.19327731092437;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/d4e8cd66-0eea-471e-a781-7d6b0b371603.png" alt="" style="width: 514px;aspect-ratio:4.3559322033898304;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/d2d195f2-63fe-4e77-ad53-310b5258a5c9.png" alt="" style="width: 489px;aspect-ratio:4.109243697478991;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/4802e390-3409-48e0-b1de-e44a50345398.png" alt="" style="width: 503px;aspect-ratio:4.262711864406779;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/426d623c-539b-4c51-aab8-e03acc373330.png" alt="" style="width: 506px;aspect-ratio:4.2521008403361344;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/07f9a090-cd98-49c3-bb4e-1f99222badd7.png" alt="" style="width: 333px;aspect-ratio:4.269230769230769;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/354355cb-b002-4558-89e7-c58d73f06877.png" alt="" style="width: 498px;aspect-ratio:4.446428571428571;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/718d64fa-eea1-4cf2-a30d-e66b7e092f08.png" alt="" style="width: 508px;aspect-ratio:4.535714285714286;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/d1a181bf-66db-4d00-bfc6-f6a70fae9f55.png" alt="" style="width: 508px;aspect-ratio:4.096774193548387;"></div>
+                <div><h1 id="N_WjBPLDIayDmWZYEAeVCm" data-block-mark="{}" class="no-font-size">二、伤害流程</h1></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/82699375-5025-45bd-b2fb-c0143e27617e.png" alt="" style="width: 502px;aspect-ratio:4.3652173913043475;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/bd5d05b6-41f9-450f-893c-8e7105ca0f4e.png" alt="" style="width: 481px;aspect-ratio:4.333333333333333;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/041b03cc-0b52-4f8a-9690-fd6a79a79529.png" alt="" style="width: 498px;aspect-ratio:4.016129032258065;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/1f7025ef-abc1-48cf-bc4e-5523fa68e244.png" alt="" style="width: 510px;aspect-ratio:4.513274336283186;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/e6da1300-1be3-4d85-b14b-1bcadc272598.png" alt="" style="width: 502px;aspect-ratio:4.08130081300813;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/49ca2606-a851-4a77-819e-309b166d875d.png" alt="" style="width: 506px;aspect-ratio:3.3959731543624163;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/9edc0ffa-06c4-497d-afe9-b3c781a7d8df.png" alt="" style="width: 525px;aspect-ratio:4.2682926829268295;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/89399f95-301f-47c5-95cc-d83d55201a1d.png" alt="" style="width: 500px;aspect-ratio:4.587155963302752;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/b22b166c-1750-4d6f-826f-3f22e014883c.png" alt="" style="width: 499px;aspect-ratio:4.228813559322034;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/a5152e31-9fe4-49ca-adab-14a122269f9f.png" alt="" style="width: 491px;aspect-ratio:4.307017543859649;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/e93f7e8a-0f01-4a56-9718-877faa291766.png" alt="" style="width: 487px;aspect-ratio:4.271929824561403;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/43f98b33-d602-434c-bfa3-58f5e09120d2.png" alt="" style="width: 495px;aspect-ratio:4.194915254237288;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/fc7ac697-4b86-4066-be64-ec1a3534e6e6.png" alt="" style="width: 500px;aspect-ratio:3.2679738562091503;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/0ffc1730-a07e-491c-a9ee-c1d87aa09938.png" alt="" style="width: 501px;aspect-ratio:3.2115384615384617;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/973c1be3-4f65-44ad-a413-0686e2ced0a2.png" alt="" style="width: 500px;aspect-ratio:4.166666666666667;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/2c2053ea-01db-4aac-aa93-30de7a00c6d7.png" alt="" style="width: 491px;aspect-ratio:3.482269503546099;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/849d4ca2-03d7-41ff-9cb3-ad5ab923c371.png" alt="" style="width: 505px;aspect-ratio:3.1761006289308176;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/6618a9a3-c225-431e-b608-29402b3e3a12.png" alt="" style="width: 504px;aspect-ratio:4.1652892561983474;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/c9dae8ba-2670-4666-8237-b733f1dec133.png" alt="" style="width: 502px;aspect-ratio:4.218487394957983;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/ca8f8b81-39b7-4d8d-ad82-f521896edc85.png" alt="" style="width: 504px;aspect-ratio:3.36;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/7625385c-b03e-4ddd-bb91-a334664766a5.png" alt="" style="width: 490px;aspect-ratio:4.260869565217392;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/50e41a23-f701-4549-8eaf-680d505123fc.png" alt="" style="width: 500px;aspect-ratio:3.2679738562091503;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/49a3a0e0-c162-4713-a6a6-f542e92292de.png" alt="" style="width: 491px;aspect-ratio:4.126050420168068;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/182ec6b8-8dff-40ee-b2cb-ca6450b32cf7.png" alt="" style="width: 497px;aspect-ratio:4.247863247863248;"></div>
+                <div><h1 id="NxHzk8dYrwXl7WI3EBPZhH" data-block-mark="{}" class="no-font-size">三、特殊功能</h1></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/1988eb7a-2f6b-40f7-bd4d-10139e882720.png" alt="" style="width: 355px;aspect-ratio:4.034090909090909;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/a13af583-19c4-4c00-86da-9a5aaffaa356.png" alt="" style="width: 358px;aspect-ratio:4.589743589743589;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/16b2cb0d-fc00-4aa5-98f6-bcfc5eb3fb7c.png" alt="" style="width: 445px;aspect-ratio:1.4401294498381878;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/0d38850e-69b5-4a08-8307-553ecc11018f.png" alt="" style="width: 430px;aspect-ratio:2.5595238095238093;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/8bf38dc0-98c7-472b-b979-6a287c83859e.png" alt="" style="width: 434px;aspect-ratio:2.438202247191011;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/2ebb53fe-03fa-4fab-99e3-18c28787b9e1.png" alt="" style="width: 501px;aspect-ratio:2.693548387096774;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/e1635983-ae9a-45f4-81f4-f4357ac457dc.png" alt="" style="width: 498px;aspect-ratio:0.9256505576208178;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/dacb2439-9b8c-41e2-b17f-4dbc7e04c300.png" alt="" style="width: 496px;aspect-ratio:0.6063569682151589;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/7a166959-33be-4e32-afff-72e11782bdee.png" alt="" style="width: 509px;aspect-ratio:2.6373056994818653;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/040cf0c6-e74a-4174-8a9f-3d2877f58c7f.png" alt="" style="width: 516px;aspect-ratio:4.372881355932203;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/5dbdbe37-ec36-4b01-8254-22b9647b5cf9.png" alt="" style="width: 505px;aspect-ratio:1.3835616438356164;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/2b508ac0-12a9-4868-b57a-d757ff2fcd16.png" alt="" style="width: 511px;aspect-ratio:1.1693363844393592;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/8e82f7dc-db08-4cef-8fe5-80c0f7221718.png" alt="" style="width: 502px;aspect-ratio:3.157232704402516;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/903801d6-1539-4ce1-803a-afedd736556f.png" alt="" style="width: 490px;aspect-ratio:6.447368421052632;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/26952682-f5b5-4c85-b473-109868c1b15d.png" alt="" style="width: 508px;aspect-ratio:5.839080459770115;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/4ae5dea4-547b-4166-9009-5888017b8ae5.png" alt="" style="width: 507px;aspect-ratio:5.761363636363637;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/8b88836f-77aa-4dfe-a3e1-45fdff7f31e0.png" alt="" style="width: 496px;aspect-ratio:6.526315789473684;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/935e3f14-414a-426e-a9fa-452812061237.png" alt="" style="width: 496px;aspect-ratio:6.794520547945205;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/5b27644e-91b1-47a1-8bd3-e4ba6bbfe4db.png" alt="" style="width: 486px;aspect-ratio:4.189655172413793;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/4080d613-192b-42a4-be4f-19f9cc36cc30.png" alt="" style="width: 494px;aspect-ratio:3.2287581699346406;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/cdc2dc91-1c72-4f67-a50a-9f292da48e98.png" alt="" style="width: 509px;aspect-ratio:5.593406593406593;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/e7e97814-72d8-46d3-8033-eed54b8afd8e.png" alt="" style="width: 502px;aspect-ratio:6.876712328767123;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/b81240e6-8017-457f-8417-82f23fac3715.png" alt="" style="width: 509px;aspect-ratio:4.241666666666666;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/e37ca7b4-0866-4c4d-8496-a71e9cfedc45.png" alt="" style="width: 497px;aspect-ratio:5.344086021505376;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/80a06221-b697-49d0-a70e-5576697411eb.png" alt="" style="width: 502px;aspect-ratio:5.5777777777777775;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/e59ac645-4a13-4d5f-ac61-2cf115507581.png" alt="" style="width: 493px;aspect-ratio:6.4868421052631575;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/3d458054-ac01-4bc1-b6c5-c6aec919627d.png" alt="" style="width: 504px;aspect-ratio:6.461538461538462;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/91275151-7189-4665-8a5b-1e469bb9d085.png" alt="" style="width: 501px;aspect-ratio:2.947058823529412;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/af66284c-9067-48a6-85f9-f527d9589060.png" alt="" style="width: 493px;aspect-ratio:4.008130081300813;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/fe7a669b-2f7a-46eb-9932-012b293c2a85.png" alt="" style="width: 499px;aspect-ratio:6.160493827160494;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/e5064487-9d74-4b25-b86d-d7e81f34f438.png" alt="" style="width: 495px;aspect-ratio:2.4504950495049505;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/f23573dc-156d-430b-8d51-1ae9faab3177.png" alt="" style="width: 505px;aspect-ratio:6.4743589743589745;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/75858b9f-82b8-4bb7-8b3c-d96634b42669.png" alt="" style="width: 485px;aspect-ratio:5.773809523809524;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/def3f537-6ca4-4287-9aba-6f9402a898dc.png" alt="" style="width: 514px;aspect-ratio:5.908045977011494;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/e8b4da84-157f-4753-8119-84f4b097f0a2.png" alt="" style="width: 389px;aspect-ratio:3.89;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/2fc22e41-57c7-4bc7-b3f3-cb8fcddb9046.png" alt="" style="width: 388px;aspect-ratio:2.8115942028985508;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/643dafb4-cdbd-4dc3-be66-cb0de7aedc76.png" alt="" style="width: 495px;aspect-ratio:6.6;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/b032c3f9-be4d-44b9-92f6-1bd8b10a35f1.png" alt="" style="width: 495px;aspect-ratio:3.235294117647059;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/d0d9c862-dcf3-4b6c-b392-b7fd0442a226.png" alt="" style="width: 500px;aspect-ratio:2.5;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/4301ac35-5f68-4978-98d4-08a8539d4d19.png" alt="" style="width: 434px;aspect-ratio:2.48;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/ce45f3ab-436d-48ef-a071-ccc0d7a3b3f9.png" alt="" style="width: 511px;aspect-ratio:4.120967741935484;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/79121ea9-a45b-4ea3-ba7d-19b5a8d19328.png" alt="" style="width: 498px;aspect-ratio:0.5418933623503809;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/cb82e218-5ed5-41ee-9e7e-8964a9478789.png" alt="" style="width: 499px;aspect-ratio:4.301724137931035;"></div>
+                <div style="margin:10px 0;"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/117aed82-c10f-4f11-8f2d-0d7211efd034.png" alt="" style="width: 504px;aspect-ratio:3.189873417721519;"></div>
+                <div><table border="1" cellspacing="0" style="border-collapse: collapse;">
+<tr class="table-row"><td id="NpV0IPZ1IlzERXGszn2mcx" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;#FFF085&quot;}}" style="text-align: left; vertical-align: top;" colspan="1" rowspan="1" data-colwidth="169"><p id="Nm1iBZkDQyI3ZfS4dhmQeo" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}" style="text-align: left"><span style="font-size: 16px;">受打断倍率</span></p></td><td id="NcLfi3O07P77wbGipzIAvr" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;#FFF085&quot;}}" colspan="1" rowspan="1" data-colwidth="367" style="vertical-align: top;"><p id="Ne0npNavcmyxY0nOHk73ku" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/d5c5cc53-7917-44f8-99e4-dbd8cf0caa63.png" alt="" style="width: 495px;aspect-ratio:4.342105263157895;"></p></td><td id="Nmlr66N9gkGHj_J2_0WAoK" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;#FFF085&quot;}}" colspan="1" rowspan="1" data-colwidth="341" style="vertical-align: top;"><p id="NthI4qDim9HBevsrQWnh9D" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}">影响受到攻击时，受打断值增长的倍率。当这个值为0时，说明受到伤害不增加受打断值，即实体霸体</p></td></tr>
+<tr class="table-row"><td id="Np0O7QMKZ0nZsBd96xZ3lc" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left; vertical-align: top;" colspan="1" rowspan="1" data-colwidth="169"><p id="NqPB9y7PoUqAsULsUexbOc" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}" style="text-align: left"><span style="font-size: 16px;">坠落效率变更量</span></p></td><td id="NhoKGn4nr5Gs1KgRzDz2rU" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="367" style="vertical-align: top;"><p id="Nt0uJZUs5vas5Wg7FUhmnx" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/f08e85a7-77a6-46db-a33a-59b794e56ca0.png" alt="" style="width: 503px;aspect-ratio:4.451327433628318;"></p></td><td id="NQ3UqWlhHr2mWXW1t-ceu1" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="341" style="vertical-align: top;"><p id="NZVyi0KKQpuMt11fsAWoEm" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}">影响坠落时坠落加速度。在默认状态下，所有角色和造物有200%的坠落效率，因此当该值设为-200%时，可以使角色或造物无视重力</p></td></tr>
+<tr class="table-row"><td id="NeRj9GbvDd8pa-wfF9xSpN" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left; vertical-align: top;" colspan="1" rowspan="1" data-colwidth="169"><p id="NCY2ZQr-cL_IpxsKd02P4F" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}" style="text-align: left"><span style="font-size: 16px;">坠落伤害调整率</span></p></td><td id="NRT68bhY2JStJYRYJcVL52" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="367" style="vertical-align: top;"><p id="NqgTe34wF-P6drYTOdh21S" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/91c1ae42-4eb9-43a3-ab61-b97ed651a351.png" alt="" style="width: 499px;aspect-ratio:4.19327731092437;"></p></td><td id="NUqstw4xg2Yju-NWLfnWBh" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="341" style="vertical-align: top;"><p id="N3s9P4WpXW9iAP2c8rmJVz" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}">影响角色坠落时受到的坠落伤害。为-100时，使角色完全不受到坠落伤害</p></td></tr>
+<tr class="table-row" style=" height: 126px"><td id="NU1bibstb3JB14AmM8P-uT" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left; vertical-align: top;" colspan="1" rowspan="1" data-colwidth="169"><p id="NuKmRuAWVbxsT7uu___RtS" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}" style="text-align: left"><span style="font-size: 16px;">最大生命值调整率</span></p></td><td id="N1sOYMOOqxYGbBlW81HiF4" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="367" style="vertical-align: top;"><p id="N0mAeS9G4Qyl__MrOR9x_g" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/d4e8cd66-0eea-471e-a781-7d6b0b371603.png" alt="" style="width: 514px;aspect-ratio:4.3559322033898304;"></p></td><td id="NYtrD8hX42k9tHSAS1_xvI" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="341" style="vertical-align: top;"><p id="NQUr114EqrVOfSqSTwAg8g" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}">影响实体的最大生命值</p></td></tr>
+<tr class="table-row"><td id="NczZq2Hc5oNYkuiP5GtXY5" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left; vertical-align: top;" colspan="1" rowspan="1" data-colwidth="169"><p id="NMiA2JzZydSVL7LdQsSSQY" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;,&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;}}" style="text-align: left"><span style="color: rgba(24,26,35,1); font-size: 16px;">最大生命值修正值</span></p></td><td id="N5F-jgO0NVQbqUOs3gzWId" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="367" style="vertical-align: top;"><p id="NHERGDrwJ6y0OZDFR8DqBR" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;,&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;}}"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/d2d195f2-63fe-4e77-ad53-310b5258a5c9.png" alt="" style="width: 489px;aspect-ratio:4.109243697478991;"></p></td><td id="NFw3adsMPRET730b5fMThB" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="341" style="vertical-align: top;"><p id="NBx3pIlbKLmHFoq0c4pNpQ" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;,&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;}}"><span style="color: rgba(24,26,35,1)">影响实体的最大生命值</span></p></td></tr>
+<tr class="table-row"><td id="NkcuPvHgfQW-H_DpL5LrKb" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left; vertical-align: top;" colspan="1" rowspan="1" data-colwidth="169"><p id="NM9dcsLt05POnFLT8weYgj" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;,&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;}}" style="text-align: left"><span style="color: rgba(24,26,35,1); font-size: 16px;">移动速度调整率</span></p></td><td id="NM35YWjKRkEi5myFZBtFSG" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="367" style="vertical-align: top;"><p id="NM9u1avXTWCD85zJva9-hX" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;,&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;}}"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/4802e390-3409-48e0-b1de-e44a50345398.png" alt="" style="width: 503px;aspect-ratio:4.262711864406779;"></p></td><td id="N5TIlIUg08fMRfkFT_KkKI" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="341" style="vertical-align: top;"><p id="N9jIQm1FSG8dzgPEYflV29" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;,&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;}}"><span style="color: rgba(24,26,35,1)">影响角色、造物的移动速度</span></p></td></tr>
+<tr class="table-row"><td id="NCAC1syHgbiGGlPZvnyw4l" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left; vertical-align: top;" colspan="1" rowspan="1" data-colwidth="169"><p id="N7AmGiMndRwdathLWKXvzI" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;,&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;}}" style="text-align: left"><span style="color: rgba(24,26,35,1); font-size: 16px;">攻击速度调整率(暂不生效)</span></p></td><td id="NMuweYx-0ptT89uwJfMI_h" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="367" style="vertical-align: top;"><p id="NJbtdzkVCpGPrRPxfVlC1T" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;,&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;}}"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/426d623c-539b-4c51-aab8-e03acc373330.png" alt="" style="width: 506px;aspect-ratio:4.2521008403361344;"></p></td><td id="NVrNum0vWr-cIDIaS2rais" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="341" style="vertical-align: top;"><p id="NoBQcdVFxPqUXxVE7MvtTJ" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;,&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;}}"><span style="color: rgba(24,26,35,1)">影响角色的攻击速度</span></p></td></tr>
+<tr class="table-row"><td id="NxHyuVpe3mXBGX1vQ7aQyX" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="169" style="vertical-align: top;"><p id="NUTi_Qow-VX3XK1YRO6RDP" data-block-mark="{&quot;textStyle&quot;:{&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}"><span style="color: rgba(24,26,35,1)">被击退效率调整率</span></p></td><td id="N-dC34cExxs9THoSTc79TN" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="367" style="vertical-align: top;"><p id="Ng6lMctSXxY8W6eFg2ahPQ" data-block-mark="{&quot;textStyle&quot;:{&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/07f9a090-cd98-49c3-bb4e-1f99222badd7.png" alt="" style="width: 333px;aspect-ratio:4.269230769230769;"></p></td><td id="NUYcsP2c5C1LDZdUho2lec" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="341" style="vertical-align: top;"><p id="N1SHu4HkY7xgeHfKHKAb2m" data-block-mark="{&quot;textStyle&quot;:{&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}"><span style="color: rgba(24,26,35,1)">受到攻击时，击退力的大小会受该值影响，从而影响击退距离或高度。</span></p></td></tr>
+<tr class="table-row"><td id="Nizb8Dqk_i4KYvzXEaL4vW" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left; vertical-align: top;" colspan="1" rowspan="1" data-colwidth="169"><p id="NYz08L-gVFo35sKXHR1gbf" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;,&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;}}" style="text-align: left"><span style="color: rgba(24,26,35,1); font-size: 16px;">体力消耗调整率</span></p></td><td id="NZbrEqQHPBHDsmjcELAWab" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="367" style="vertical-align: top;"><p id="NldbFEw58Xunip25vZZalN" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;,&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;}}"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/354355cb-b002-4558-89e7-c58d73f06877.png" alt="" style="width: 498px;aspect-ratio:4.446428571428571;"></p></td><td id="NXq8pkGWxuqOyIGqajx6_h" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="341" style="vertical-align: top;"><p id="NvepLwp8MmpXzbNIlfqfCV" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;,&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;}}"><span style="color: rgba(24,26,35,1)">影响角色在奔跑、游泳等状态下的体力消耗。设为-100%时可以使这些行为不消耗体力</span></p></td></tr>
+<tr class="table-row"><td id="NVwhrlIuFQTdgagyn4yAvm" data-block-mark="{&quot;textStyle&quot;:{&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;,&quot;backgroundColor&quot;:&quot;#FEF9C2&quot;}}" colspan="1" rowspan="1" data-colwidth="169" style="vertical-align: top;"><p id="NJg5xAeuLpoVVvKEh1Bf-x" data-block-mark="{&quot;textStyle&quot;:{&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}"><span style="color: rgba(24,26,35,1)">护盾强效调整率</span></p></td><td id="NcUJQfZv1dy-y35XB9NSVu" data-block-mark="{&quot;textStyle&quot;:{&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;,&quot;backgroundColor&quot;:&quot;#FEF9C2&quot;}}" colspan="1" rowspan="1" data-colwidth="367" style="vertical-align: top;"><p id="NBebbxHIgeDjDauS9oHY10" data-block-mark="{&quot;textStyle&quot;:{&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}"><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/718d64fa-eea1-4cf2-a30d-e66b7e092f08.png" alt="" style="width: 508px;aspect-ratio:4.535714285714286;"></p></td><td id="NHMeQpMzry2aMTr_ZZo-Z4" data-block-mark="{&quot;textStyle&quot;:{&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;,&quot;backgroundColor&quot;:&quot;#FEF9C2&quot;}}" colspan="1" rowspan="1" data-colwidth="341" style="vertical-align: top;"><p id="Nkhq28mcvMjM-y-oyY28zv" data-block-mark="{&quot;textStyle&quot;:{&quot;color&quot;:&quot;rgba(24,26,35,1)&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}"><span style="color: rgba(24,26,35,1)">获得护盾时，按照调整率改变获得的护盾值</span></p></td></tr>
+</table></div>
+            </div>
+            <div class="section-title section-removed">删除内容</div>
+            <div class="content-list">
+                <div><span class="old-text"><span>最终值 =（基础值+变更量）*（1+调整率）* 倍率 + 修正值</span></p></span></div>
+                <div><table border="1" cellspacing="0" style="border-collapse: collapse;">
+<tr class="table-row"><td id="NxXE862YsHfiUj8t1JudLz" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;#FFF085&quot;}}" style="text-align: left" colspan="1" rowspan="1" data-colwidth="175"><p id="Nozc8n2X76818Pzomq7cxX" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}" style="text-align: left"><span style="font-size: 16px;" fontname="16px">受打断倍率</span></p></td><td id="NS-XLMWzJPSQvtnI3X-k5v" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;#FFF085&quot;}}" colspan="1" rowspan="1" data-colwidth="446"><p id="NFB6UHAbPJUMz8FI1018Ok" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/b1dc3c3c-3165-4179-b5e9-bf63a8cef4f1.png" alt="" style="width: 495px;aspect-ratio:4.342105263157895;"></span></p></td><td id="N4285W3WCA1QE89R1HGkGm" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;#FFF085&quot;}}" colspan="1" rowspan="1" data-colwidth="287"><p id="N6l4Tbn5TthNGUeYEGeyT-" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span>影响受到攻击时，受打断值增长的倍率。当这个值为0时，说明受到伤害不增加受打断值，即实体霸体</span></p></td></tr>
+<tr class="table-row"><td id="NE7WKA0hSiwnaUc3qARXzW" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left" colspan="1" rowspan="1" data-colwidth="175"><p id="NJjoF5uoJnS32MCVnWcUmM" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}" style="text-align: left"><span style="font-size: 16px;" fontname="16px">坠落效率变更量</span></p></td><td id="NZTUSFOxB7pfhYYyDbDi4E" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="446"><p id="NRm7LE9AoaWUhx77XkpFTb" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/6afbdbb3-362f-4d08-ad00-3ef0bc7532cd.png" alt="" style="width: 503px;aspect-ratio:4.451327433628318;"></span></p></td><td id="Nxe0_Em7eSpvYbrImAkGi4" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="287"><p id="NfbBn8wazyWMG0rxA13YYE" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span>影响坠落时坠落加速度。在默认状态下，所有角色和造物有200%的坠落效率，因此当该值设为-200%时，可以使角色或造物无视重力</span></p></td></tr>
+<tr class="table-row"><td id="NYRbILJ8_4sxhaFfplszIF" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left" colspan="1" rowspan="1" data-colwidth="175"><p id="NeNlh7nWGCKocoTffDzGQB" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}" style="text-align: left"><span style="font-size: 16px;" fontname="16px">坠落伤害调整率</span></p></td><td id="NFj1q_kweFWFe2e51dBw1c" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="446"><p id="NJkkI1YiBP7PzGo4tceK17" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/29a53702-c301-41c2-9e60-480af58480ac.png" alt="" style="width: 499px;aspect-ratio:4.19327731092437;"></span></p></td><td id="Nm_bmAyoMxiEUGBAscoLTb" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="287"><p id="NZKRl7dSIoapch7EgKBhW0" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span>影响角色坠落时受到的坠落伤害。为-100时，使角色完全不受到坠落伤害</span></p></td></tr>
+<tr class="table-row" style=" height: 126px"><td id="Nd6Se4EZ_pHoozBXBdM5Vg" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left" colspan="1" rowspan="1" data-colwidth="175"><p id="Nz99-ew_lKpc0ExpFmxMzU" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}" style="text-align: left"><span style="font-size: 16px;" fontname="16px">最大生命值调整率</span></p></td><td id="N_KFKdWljg5PMko2OgqexT" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="446"><p id="Ncw5HFJj6VKa0lnzG3nMtd" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/f89124a3-0495-4368-8d6b-e6f5c9256600.png" alt="" style="width: 514px;aspect-ratio:4.3559322033898304;"></span></p></td><td id="NdojQOtmdei2S-A-SYE8UV" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="287"><p id="NfM3xUzqTaBcI8qM9LVKgf" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span>影响实体的最大生命值</span></p></td></tr>
+<tr class="table-row"><td id="NtxKBGdQBN-wX2BMZ8pVAG" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left" colspan="1" rowspan="1" data-colwidth="175"><p id="NpdR9R9Jf9VpnJC2Eop0vL" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}" style="text-align: left"><span style="font-size: 16px;" fontname="16px">最大生命值修正值</span></p></td><td id="NgjpOxebFGlPF2gkSPMSQ7" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="446"><p id="Ni10EvB-tcByiAvDAY2Z-f" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/3ef5b309-003f-4c40-9890-2906887eecaa.png" alt="" style="width: 489px;aspect-ratio:4.109243697478991;"></span></p></td><td id="NBb2f3BvZpksx-wTAdv39x" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="287"><p id="NBzTJinY5TRlZtsCG8Q_v7" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span>影响实体的最大生命值</span></p></td></tr>
+<tr class="table-row"><td id="NE23jM1c-gt1_IBaWaHbOl" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left" colspan="1" rowspan="1" data-colwidth="175"><p id="NkinxSufOP4Tcib2NiNBhu" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}" style="text-align: left"><span style="font-size: 16px;" fontname="16px">移动速度调整率</span></p></td><td id="NMJuTUV7EC3HKAnCxq8QM0" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="446"><p id="NQ__Wa0W3k3RPkwnSkjpzo" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/1b223cd3-34fa-4ec6-92c9-397b057f6b99.png" alt="" style="width: 503px;aspect-ratio:4.262711864406779;"></span></p></td><td id="NHIDPdZ8QajBCPbdLZW-i0" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="287"><p id="NRSE5gUyYiGtACKFdjZqmv" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span>影响角色、造物的移动速度</span></p></td></tr>
+<tr class="table-row"><td id="N3OQzceMWuTGdUZ9xWbKlg" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left" colspan="1" rowspan="1" data-colwidth="175"><p id="NL19GKTelxYlrNOpJyOIyZ" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}" style="text-align: left"><span style="font-size: 16px;" fontname="16px">攻击速度调整率</span></p></td><td id="NmU3_8pXcNn-0F_rlmvgho" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="446"><p id="N816HDOwCX8tyeYufTaASv" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/208ca1a8-eaa6-4797-918f-53d3f402f935.png" alt="" style="width: 506px;aspect-ratio:4.2521008403361344;"></span></p></td><td id="Nw2dyJ2PbC434iLA2YAgJc" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="287"><p id="N7ZHcKImadupwsiMf7QsAG" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span>影响角色的攻击速度</span></p></td></tr>
+<tr class="table-row"><td id="NrsyGZGcnQ2OMOZujSr_mw" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left" colspan="1" rowspan="1" data-colwidth="175"><p id="NgWaDXEjYYGmNCVQ3BBV34" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}" style="text-align: left"><span style="font-size: 16px;" fontname="16px">体力消耗调整率</span></p></td><td id="NrV3Z7ay7k8iMaUqGiWeY1" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="446"><p id="NfSl4Vnq0ozR_xqmponjny" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/333464d2-58fc-48fb-af29-9063d179464e.png" alt="" style="width: 498px;aspect-ratio:4.446428571428571;"></span></p></td><td id="NJwzsvy3gp-ruv3FHfRnxg" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="287"><p id="NdIgoi-utzqbjxIXsVv1d3" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span>影响角色在奔跑、游泳等状态下的体力消耗。设为-100%时可以使这些行为不消耗体力</span></p></td></tr>
+<tr class="table-row" style=" height: 128px"><td id="NZagmeRrgiEKiI10JkFdN2" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left" colspan="1" rowspan="1" data-colwidth="175"><p id="NqORR3gBRnT13lHg0M6Ujf" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}" style="text-align: left"><span style="font-size: 16px;" fontname="16px">体力恢复调整率</span></p></td><td id="NlYrT8Bm9at83K9eDBWpEf" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="446"><p id="NWZvI6ARPYbRz_Ud0mj6rx" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/4472b377-65b9-4f3a-a5d6-316b5c29c6c3.png" alt="" style="width: 508px;aspect-ratio:4.096774193548387;"></span></p></td><td id="NHtTMBrK4OvisYmG0Qe6Go" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="287"><p id="NUpErJUb_HY5iol6EqCreh" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span>影响角色在损失体力后的体力恢复效率。设为-100%时可以使角色无法恢复体力</span></p></td></tr>
+<tr class="table-row"><td id="N46qU8rtu8HWa_cOEQurmO" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;}}" style="text-align: left" colspan="1" rowspan="1" data-colwidth="175"><p id="Nv-bwdrDHBQnjVBmD1sIfo" data-block-mark="{&quot;textStyle&quot;:{&quot;fontSize&quot;:&quot;16px&quot;,&quot;fontName&quot;:&quot;16px&quot;,&quot;backgroundColor&quot;:&quot;&quot;}}" style="text-align: left"><span style="font-size: 16px;" fontname="16px">防御力调整率</span></p></td><td id="N_mZn3eIDuUoNs2u3-GrUT" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="446"><p id="N_hsHsseJEeDHw34yE0rNZ" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span><img src="https://act-webstatic.mihoyo.com/ugc-tutorial/knowledge/cn/zh-cn/mhou93r2pxv2/deb652af-7a64-4fde-9bff-527b1c2c9138.png" alt="" style="width: 502px;aspect-ratio:4.3652173913043475;"></span></p></td><td id="Nlm6jkHahaRENllu0JsebN" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="287"><p id="N2I3Y5Xpwzb53SpShbsBui" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;&quot;}}"><span>影响实体的防御力</span></p></td></tr>
+</table></div>
+            </div>
+        </div>
+        <div class="page-section" id="附录_经典模式角色编号一览">
+            <h2 class="page-title">附录\经典模式角色编号一览</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><table border="1" cellspacing="0" style="border-collapse: collapse;">
+<tr class="table-row"><td id="Naow2F9yhD2jZYmIR-pW5d" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;#F97316&quot;}}" colspan="1" rowspan="1" data-colwidth="136" style="vertical-align: top;"><p id="NtKXmvQdHslerHxpvvHbF6" data-block-mark="{}">10000148</p></td><td id="NmlHKkyVRVifE_sqQMQW_J" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;#F97316&quot;}}" colspan="1" rowspan="1" data-colwidth="152" style="vertical-align: top;"><p id="No2-BhTYp5Pr7N5S25szSD" data-block-mark="{}">阿罗夏</p></td></tr>
+<tr class="table-row"><td id="Nlxqp4YDwPHcPw6wu-rFyp" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;#F97316&quot;}}" colspan="1" rowspan="1" data-colwidth="136" style="vertical-align: top;"><p id="NF033ex88yvpke_Juq78of" data-block-mark="{}">10000150</p></td><td id="NvrkuXxy4fu67H5ArTescA" data-block-mark="{&quot;textStyle&quot;:{&quot;backgroundColor&quot;:&quot;#F97316&quot;}}" colspan="1" rowspan="1" data-colwidth="152" style="vertical-align: top;"><p id="N0w1oUTBskrwtovwpUX923" data-block-mark="{}">奥黛塔</p></td></tr>
+</table></div>
+            </div>
+        </div>
+        <div class="page-section" id="附录_编辑项范围限制">
+            <h2 class="page-title">附录\编辑项范围限制</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><table border="1" cellspacing="0" style="border-collapse: collapse;">
+<tr class="table-row" style=" height: 69px"><td id="NfgEWODVVgxs2yoQcx9ypU" data-block-mark="{}" style="text-align: left; vertical-align: top;" colspan="1" rowspan="1" data-colwidth="349"><p id="NvVgFnwVZknMG1dvyvt1TU" data-block-mark="{}" style="text-align: left">碰撞触发器范围内的实体数量上限</p></td><td id="NHnr6veRWGF4CXRmPftWgQ" data-block-mark="{}" style="text-align: left; vertical-align: top;" colspan="1" rowspan="1" data-colwidth="140"><p id="NHITQqseWam3gakQZ0W6x6" data-block-mark="{}" style="text-align: left">100</p></td><td id="NTJCZ40-yMhNDMmFb4iMeO" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="229" style="vertical-align: top;"><p id="N_nQ7eqkzaaLV6VaV8LRq8" data-block-mark="{}">使用获取范围内实体列表的时候只能拿到最早进入的 100 个实体，另外达上限后不会触发进入碰撞触发器时的事件</p></td></tr>
+</table></div>
+            </div>
+            <div class="section-title section-removed">删除内容</div>
+            <div class="content-list">
+                <div><table border="1" cellspacing="0" style="border-collapse: collapse;">
+<tr class="table-row" style=" height: 69px"><td id="NfgEWODVVgxs2yoQcx9ypU" data-block-mark="{}" style="text-align: left; vertical-align: top;" colspan="1" rowspan="1" data-colwidth="349"><p id="NvVgFnwVZknMG1dvyvt1TU" data-block-mark="{}" style="text-align: left">碰撞触发器范围内的实体数量上限</p></td><td id="NHnr6veRWGF4CXRmPftWgQ" data-block-mark="{}" style="text-align: left; vertical-align: top;" colspan="1" rowspan="1" data-colwidth="140"><p id="NHITQqseWam3gakQZ0W6x6" data-block-mark="{}" style="text-align: left">10</p></td><td id="NTJCZ40-yMhNDMmFb4iMeO" data-block-mark="{}" colspan="1" rowspan="1" data-colwidth="229" style="vertical-align: top;"><p id="N_nQ7eqkzaaLV6VaV8LRq8" data-block-mark="{}">使用获取范围内实体列表的时候只能拿到最早进入的 10 个实体，另外达上限后不会触发进入碰撞触发器时的事件</p></td></tr>
+</table></div>
+            </div>
+        </div>
+        <div class="page-section" id="附录_节点图高级特性_复合节点">
+            <h2 class="page-title">附录\节点图高级特性\复合节点</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><span>在外部节点图中，复合节点可以当作一种常规的节点使用，遵循通用的节点图连线规则，但复合节点只能在服务器节点图中使用，无法在客户端节点图中使用</span></p></div>
+            </div>
+            <div class="section-title section-removed">删除内容</div>
+            <div class="content-list">
+                <div><span class="old-text"><span>在外部节点图中，复合节点可以当作一种常规的节点使用，遵循通用的节点图连线规则</span></p></span></div>
+            </div>
+        </div>
+        <div class="page-section" id="附录_节点图高级特性_节点图变量">
+            <h2 class="page-title">附录\节点图高级特性\节点图变量</h2>
+            <div class="section-title section-added">新增内容</div>
+            <div class="content-list">
+                <div><span>节点图变量仅在节点图变量所在的节点图内可以进行访问（设置、获取以及监听事件）</span></p></div>
+            </div>
+            <div class="section-title section-removed">删除内容</div>
+            <div class="content-list">
+                <div><span class="old-text"><span>节点图变量仅在节点图所在的节点图内可以进行访问（设置、获取以及监听事件）</span></p></span></div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
