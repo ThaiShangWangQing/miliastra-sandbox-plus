@@ -20,14 +20,17 @@ if needed.
 ## Miliastra Toolbox snapshot
 
 `TCP平台/知识库/Miliastra-toolbox-main/` is a snapshot of the third-party
-"千星奇域工具箱" project. No standalone LICENSE file was found in the snapshot;
-copyright remains with its original authors. Confirm redistribution permission
-with the upstream project before publishing or redistributing this directory.
+"千星奇域工具箱" project by 神奇嘟嘟可
+(https://github.com/1475505/Miliastra-toolbox). No standalone LICENSE file was
+found in the snapshot; copyright remains with its original author. Confirm
+redistribution permission with the upstream project before publishing or
+redistributing this directory.
 
 ## Update-log comparison archive
 
-`TCP平台/知识库/更新日志内容对比/` is covered by its own MIT `LICENSE` file.
-The archived HTML, guides and downloaded assets may contain official or
+`TCP平台/知识库/更新日志内容对比/` is the 千星奇域更新日志对比工具
+(https://github.com/ThaiShangWangQing/-) and is covered by its own MIT `LICENSE`
+file. The archived HTML, guides and downloaded assets may contain official or
 community documentation; copyright for that content remains with the original
 authors.
 
