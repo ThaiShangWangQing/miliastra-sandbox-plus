@@ -10,6 +10,30 @@ using System.Windows.Shapes;
 // frame plays or pauses it; the shared media frame supplies the resize handles.
 internal static class NoteVideo
 {
+    internal static string Store(string file)
+    {
+        string extension = System.IO.Path.GetExtension(file).ToLowerInvariant();
+        if (extension is not (".mp4" or ".webm" or ".mov" or ".m4v" or ".avi" or ".wmv"))
+            throw new ArgumentException("不支持该视频格式");
+        var directory = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "BeyondEditorMCP", "media");
+        Directory.CreateDirectory(directory);
+        using var input = File.OpenRead(file);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(input))[..16];
+        var target = System.IO.Path.Combine(directory, hash + extension);
+        if (File.Exists(target)) return target;
+        var temp = System.IO.Path.Combine(directory, Guid.NewGuid().ToString("N")+".tmp");
+        try
+        {
+            input.Position = 0;
+            using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write)) input.CopyTo(output);
+            try { File.Move(temp, target); }
+            catch (IOException) when (File.Exists(target)) { }
+            return target;
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+
     internal static FrameworkElement Create(string path,FrameworkElement container,double? width,double? height)
     {
         var view=new VideoView(path);

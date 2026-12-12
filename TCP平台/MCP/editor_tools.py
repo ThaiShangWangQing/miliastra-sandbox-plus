@@ -12,6 +12,9 @@ from editor_host import (HERE, Failure, Snapshot, checked, decoded, digest, enco
                          launch, node_info, num, ok, only, pipe_call, readable, sessions, values, wire_fields)
 import editor_content as content
 import editor_debug as debug
+import workspace_tools
+import signal_tools
+import compound_tools
 from archive import message
 
 CONTRACT=json.loads((HERE/"编辑器接口契约.json").read_text("utf-8-sig"))
@@ -52,9 +55,9 @@ for name,args,binding in [
     ("edge.disconnect","family id nodeId pinKeyBase64 linkBase64","graph pin f5"),
     ("edge.link","family id from to","flow output → input or data output → input"),
     ("edge.unlink","family id from to","graph pin f5"),
-    ("variable.add","family id recordBase64","graph f7"),
-    ("variable.replace","family id index recordBase64","graph f7"),
-    ("variable.remove","family id index","graph f7"),
+    ("variable.add","family id recordBase64","graph f6"),
+    ("variable.replace","family id index recordBase64","graph f6"),
+    ("variable.remove","family id index","graph f6"),
     ("folder.create","category parentId name","1013 action 6"),("folder.rename","category id name","1013 action 3"),
     ("folder.move","category id parentId name","1013 action 3"),("folder.delete","category id","1013 action 7"),
     ("resource.move","category page id folderId","1011 action 3"),
@@ -119,6 +122,9 @@ for name,description in {
     "debug.trace.read":"分页读取 editor_logs 或 debug.logs.follow 返回的日志 blob 中实际记录的节点路径与出入引脚。"
 }.items():
     OPS[name]["description"]=description
+workspace_tools.register(OPS, TOOLS["editor_invoke"]["outputSchema"])
+compound_tools.register(OPS, TOOLS["editor_invoke"]["outputSchema"])
+signal_tools.register(OPS, operation, TYPES)
 CACHE={}
 LOCAL_RECEIPTS={}
 LOCK=threading.RLock()
@@ -204,9 +210,10 @@ def sidecar_records(a, action):
 def handle(name,a):
     if name not in TOOLS:raise Failure("UNKNOWN_TOOL",name)
     validate(TOOLS[name]["inputSchema"],a)
-    if name in {"editor_open","editor_close","editor_blob_write","knowledge_update"}:
+    if name in {"editor_open","editor_close","editor_blob_write","knowledge_update"} or (
+            name=="editor_invoke" and a["operation"]=="graph.export" and a.get("requestId")):
         with LOCK:
-            request=a["requestId"];mark=digest(json.dumps([name,a],sort_keys=True,ensure_ascii=False).encode())
+            request=(a.get("session"),a["requestId"]);mark=digest(json.dumps([name,a],sort_keys=True,ensure_ascii=False).encode())
             if request in LOCAL_RECEIPTS:
                 old,r=LOCAL_RECEIPTS[request]
                 if old!=mark:raise Failure("REQUEST_ID_REUSED","请求标识已用于其他参数")
@@ -249,6 +256,10 @@ def dispatch(name,a):
     if name in ("editor_operations","editor_describe"):
         info=checked(pipe_call(instance,"info"))
         def capability(entry):
+            if entry["operation"] in workspace_tools.BRIDGE and (
+                    info["data"].get("canvasProtocol",0)<2 or not info["data"].get("wpfRegistered")
+                    or not info["data"].get("connections")):
+                return dict(entry,available=False,reason="需要 r3.21 宿主及已连接的 r1.11.0 离线 WPF")
             if entry["operation"].startswith("ui.canvas.") and not info["data"].get("canvasProtocol"):
                 return dict(entry,available=False,reason="画布选区需要 r3.12 宿主和随包画布组件")
             if entry["domain"]=="ui" and not (info["data"].get("wpfRegistered") and info["data"]["connections"]):
@@ -258,7 +269,7 @@ def dispatch(name,a):
             return entry
         if name=="editor_operations":
             data=paged([capability(r) for r in OPS.values() if a.get("domain",r["domain"])==r["domain"]
-                        and a.get("service","") in r["binding"]],a,info["data"]["backend"])
+                        and a.get("service","") in r["binding"]],{"pageSize":len(OPS),**a},info["data"]["backend"])
             data["tools"]=list(TOOLS);data["backend"]=info["data"]["backend"]
         else:
             if a["operation"] not in OPS:raise Failure("UNSUPPORTED_OPERATION",a["operation"])
@@ -268,12 +279,43 @@ def dispatch(name,a):
         op=a["operation"];args=a["arguments"]
         if op not in OPS:raise Failure("UNSUPPORTED_OPERATION",op)
         validate(OPS[op]["inputSchema"],args)
-        if op.startswith("ui.") or op=="debug.watch.set":
+        if op=="pin.list":
+            view=snapshot(instance,a.get("expectedRevision"))
+            return view_result(view,workspace_tools.pins(view,args))
+        if op in workspace_tools.FOLDERS or op in compound_tools.READS or op in ("signal.get","signal.references"):
+            view=snapshot(instance,a.get("expectedRevision"))
+            if op in workspace_tools.FOLDERS:
+                result=workspace_tools.directory_view(view,op,args,paged)
+            elif op in compound_tools.READS:
+                result=compound_tools.read(view,op,args)
+            else:
+                result=signal_tools.read(view,op,args)
+            return view_result(view,result)
+        if op=="graph.export" and Path(args["destination"]).suffix.lower()!=".png":
+            if not a.get("requestId") or not a.get("expectedRevision"):
+                raise Failure("INVALID_ARGUMENT","导出需要 expectedRevision 和 requestId")
+            view=snapshot(instance,a["expectedRevision"])
+            return view_result(view,workspace_tools.export_file(view,args))
+        if op in ("validation.run","backup.list"):
+            ctx={"expectedRevision":a["expectedRevision"]} if a.get("expectedRevision") else {}
+            result=checked(pipe_call(instance,op,**ctx))
+            data=result["data"]
+            if op=="backup.list":
+                result["data"]=paged(data["items"],args,digest(json.dumps(data["items"],sort_keys=True).encode()))
+            else:
+                visible=[r for r in data["results"] if r["category"]==args.get("category",r["category"])]
+                offset=args.get("offset",0)
+                data.update(total=len(visible),results=visible[offset:offset+args.get("limit",len(visible))])
+            return result
+        if op.startswith("ui.") or op in workspace_tools.BRIDGE or op in workspace_tools.HOST or op in ("debug.watch.set","graph.export"):
             write=OPS[op]["write"]
             if write and not (a.get("requestId") and a.get("expectedRevision")):
                 raise Failure("INVALID_ARGUMENT","写操作需要 expectedRevision 和 requestId")
             ctx={k:a[k] for k in ("expectedRevision","requestId") if k in a}
-            return pipe_call(instance,"setWatches" if op=="debug.watch.set" else op,**args,**ctx)
+            result=pipe_call(instance,"setWatches" if op=="debug.watch.set" else op,**args,**ctx)
+            if result["status"]=="ok" and op=="backup.restore" and not args.get("preview"):
+                CACHE.pop(instance,None)
+            return result
         if op=="debug.watch.get":
             ctx={"expectedRevision":a["expectedRevision"]} if "expectedRevision" in a else {}
             result=checked(pipe_call(instance,"logSettings",**ctx))
@@ -329,7 +371,8 @@ def dispatch(name,a):
     if name in ("editor_transaction","editor_graph_edit"):
         steps=a.get("changes",a.get("edits"))
         if name=="editor_graph_edit":
-            if any(s["operation"].split(".")[0] not in {"node","pin","edge","variable","graph"} or s["operation"]=="graph.create" for s in steps):
+            if any((s["operation"].split(".")[0] not in {"node","pin","edge","variable","graph"} and
+                    s["operation"] not in {"signal.place","compound.extract"}) or s["operation"]=="graph.create" for s in steps):
                 raise Failure("INVALID_ARGUMENT","graph_edit 操作必须作用于所选节点图")
             steps=[dict(s,arguments={**s["arguments"],**a["graph"]}) for s in steps]
         return pipe_call(instance,"transaction",changes=compile_steps(steps),expectedRevision=a["expectedRevision"],requestId=a["requestId"],preview=a.get("preview",False))
@@ -385,7 +428,7 @@ def dispatch(name,a):
             ids=set(a["nodeIds"]);nodes=[n for n in nodes if str(num(n,1)) in ids]
         part=paged(nodes,a,v.revision);part["items"]=[node_info(n) for n in part["items"]]
         return view_result(v,dict(**part,key=keydict(k),name=v.names[k],record=content.immutable(row),
-                                   variables=[encode(z) for z in values(g,7)],edges=[encode(z) for z in values(g,4)]))
+                                   variables=[encode(z) for z in values(g,6)],edges=[encode(z) for z in values(g,4)]))
     k=tuple(a["key"][f] for f in ("domain","kind","subtype","id"))
     if k not in v.documents:raise Failure("NOT_FOUND","未找到资源键")
     if name=="editor_references":

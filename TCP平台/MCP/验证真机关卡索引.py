@@ -61,7 +61,7 @@ def verify(uid,level,linked_save=False):
     logs=record_hashes(base/"Beyond_Debug_Log");reports=record_hashes(base/"Beyond_Performance_Report")
     bundle=Path(__file__).resolve().parents[2]
     env=dict(os.environ,DOTNET_ROOT_X64=str(bundle/"运行环境/dotnet"))
-    exe=HOST/"bin/r3.17/NativeSession.exe"
+    exe=HOST/"bin/r3.21/NativeSession.exe"
     with subprocess.Popen([exe,path,"0"],env=env,stdout=subprocess.PIPE,stdin=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW) as proc:
         try:
             port=int(proc.stdout.readline())

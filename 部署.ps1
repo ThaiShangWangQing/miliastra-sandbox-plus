@@ -25,8 +25,8 @@ $ROOT = $PSScriptRoot
 $EDITOR_DIR = Join-Path $ROOT '编辑器'
 $HOST_DIR = Join-Path $ROOT 'TCP平台\原生路径还原-CSharp'
 $CANVAS_DIR = Join-Path $ROOT 'TCP平台\WpfCanvas'
-$CANVAS_OUT = Join-Path $CANVAS_DIR 'bin\r1.10.1'
-$HOST_OUT = Join-Path $HOST_DIR 'bin\r3.20'
+$CANVAS_OUT = Join-Path $CANVAS_DIR 'bin\r1.11.0'
+$HOST_OUT = Join-Path $HOST_DIR 'bin\r3.21'
 $MANIFEST_FILE = Join-Path $ROOT '文件清单.json'
 $CATALOG_FILES = @('BaseCatalog.pb', 'OfficialObjects.pb', 'EntityCatalog.tsv')
 $EDITOR_PREFIX = 'BeyondAssets/BeyondAssistEditor/'
@@ -98,17 +98,18 @@ function Find-GameRoot {
 function Test-EditorTrees([string]$Dir, $Manifest) {
     <# 只核对 md5 与文件是否齐全，返回 @{ Missing = n; Mismatch = @() }。#>
     $missing = 0
+    $firstMissing = $null
     $mismatch = New-Object System.Collections.Generic.List[string]
     foreach ($relative in $Manifest.Files) {
         $path = Join-Path $Dir $relative
-        if (!(Test-Path -LiteralPath $path)) { $missing++; continue }
+        if (!(Test-Path -LiteralPath $path)) { $missing++; if (!$firstMissing) { $firstMissing=$relative }; continue }
         $expected = $Manifest.Md5[$relative]
         if ($expected) {
             $actual = (Get-FileHash -LiteralPath $path -Algorithm MD5).Hash.ToLowerInvariant()
             if ($actual -ne $expected) { [void]$mismatch.Add($relative) }
         }
     }
-    return @{ Missing = $missing; Mismatch = $mismatch }
+    return @{ Missing = $missing; FirstMissing = $firstMissing; Mismatch = $mismatch }
 }
 
 function Copy-Editor([string]$Source, $Manifest) {
@@ -137,11 +138,14 @@ function Copy-Editor([string]$Source, $Manifest) {
     Write-Step '按游戏清单校验编辑器文件'
     $repaired = 0
     $unknown = New-Object System.Collections.Generic.List[string]
+    $previousHosts = @(Get-ChildItem -LiteralPath $EditorSource -Directory -Filter '_旧宿主备份_*' |
+        Where-Object { !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) })
     foreach ($relative in $Manifest.Files) {
         $target = Join-Path $stage $relative
         $expected = $Manifest.Md5[$relative]
-        if (!$expected -or !(Test-Path -LiteralPath $target)) { continue }
-        if ((Get-FileHash -LiteralPath $target -Algorithm MD5).Hash.ToLowerInvariant() -eq $expected) { continue }
+        if (!$expected) { continue }
+        if ((Test-Path -LiteralPath $target -PathType Leaf) -and
+            (Get-FileHash -LiteralPath $target -Algorithm MD5).Hash.ToLowerInvariant() -eq $expected) { continue }
         $parent = Split-Path $relative -Parent
         $sourceDirectory = if ($parent) { Join-Path $EditorSource $parent } else { $EditorSource }
         $name = Split-Path $target -Leaf
@@ -154,9 +158,13 @@ function Copy-Editor([string]$Source, $Manifest) {
             (Join-Path $sourceDirectory ($name + '.orig.current'))
         )
         $restored = $false
+        foreach ($previousHost in $previousHosts) {
+            $candidates += (Join-Path $previousHost.FullName $relative)
+        }
         foreach ($candidate in $candidates) {
             if (!(Test-Path -LiteralPath $candidate)) { continue }
             if ((Get-FileHash -LiteralPath $candidate -Algorithm MD5).Hash.ToLowerInvariant() -ne $expected) { continue }
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
             Copy-Item -LiteralPath $candidate -Destination $target -Force
             $restored = $true
             $repaired++
@@ -178,7 +186,8 @@ function Copy-Editor([string]$Source, $Manifest) {
         Write-Step '按游戏清单逐个核对复制结果（较慢）'
         $result = Test-EditorTrees $stage $Manifest
         if ($result.Missing -gt 0 -or $result.Mismatch.Count -gt 0) {
-            Fail ('编辑器复制结果与清单不一致：缺少 ' + $result.Missing + ' 个，md5 不同 ' + $result.Mismatch.Count + ' 个（首个：' + ($result.Mismatch | Select-Object -First 1) + '）')
+            $first = if ($result.FirstMissing) { $result.FirstMissing } else { $result.Mismatch | Select-Object -First 1 }
+            Fail ('编辑器复制结果与清单不一致：缺少 ' + $result.Missing + ' 个，md5 不同 ' + $result.Mismatch.Count + ' 个（首个：' + $first + '）')
         }
         Write-Ok ('已核对 ' + $Manifest.Files.Count + ' 个文件')
     }
@@ -284,7 +293,7 @@ function New-FileManifest([string]$Label) {
         if (Test-Path -LiteralPath $MANIFEST_FILE) {
             try { $Label = (Get-Content -LiteralPath $MANIFEST_FILE -Raw -Encoding UTF8 | ConvertFrom-Json).version } catch { $Label = $null }
         }
-        if (!$Label) { $Label = '1.10.2' }
+        if (!$Label) { $Label = '1.11.0' }
     }
     $payload = [ordered]@{ version = $Label; sha256 = $entries }
     # 与项目内其他生成脚本一致：UTF-8 不带 BOM，verify_files.py / update_editor.py 直接按 utf8 读取。

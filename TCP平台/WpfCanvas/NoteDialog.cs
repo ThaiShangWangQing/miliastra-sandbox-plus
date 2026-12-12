@@ -331,13 +331,7 @@ internal sealed class NoteDialog : Window
         if(pick.ShowDialog(this)!=true)return;
         try
         {
-            var directory=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "BeyondEditorMCP","media");
-            Directory.CreateDirectory(directory);
-            var bytes=File.ReadAllBytes(pick.FileName);
-            var hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))[..16];
-            var target=Path.Combine(directory,hash+Path.GetExtension(pick.FileName).ToLowerInvariant());
-            if(!File.Exists(target))File.WriteAllBytes(target,bytes);
+            var target = NoteVideo.Store(pick.FileName);
             Apply("插入视频",()=>Insert(new NoteRun("",ImageWidth:480,ImageHeight:270,VideoPath:target)));
         }
         catch(Exception ex){MessageBox.Show(this,ex.GetBaseException().Message,"无法插入视频");}

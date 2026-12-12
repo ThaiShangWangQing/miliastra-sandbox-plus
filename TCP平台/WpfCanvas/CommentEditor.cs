@@ -431,17 +431,38 @@ public sealed class CommentView : Border
     {
         if(owner==null)return null;
         var canvas=ParentModel(owner,EditorProfile.Get("canvas"));
-        var graph=EditorProfile.Graph(canvas);
+        var graph=CommentGraph(canvas);
         if(graph==null)return null;
+        if(owner.GetType().FullName==CommentEditor.FreeComment)
+            return CommentKey(graph, null, (double)EditorCommands.Property(owner, "xPos"), (double)EditorCommands.Property(owner,"yPos"));
+        var node=ParentModel(owner,EditorProfile.Get("node"));
+        return node==null?null:CommentKey(graph, (uint)node.GetType().GetProperty("id")!.GetValue(node)!);
+    }
+    internal static object? CommentGraph(object? canvas)
+    {
+        // A compound editor allocates a fresh 21004 draft key for each tab. Anchor its
+        // rich text to the 21002 implementation so reopening in a different order is safe.
+        if(canvas != null && canvas.GetType().GetField(EditorProfile.Get("compoundGraphField"),EditorCommands.Instance)?.GetValue(canvas)!=null)
+        {
+            var tab=ParentModel(canvas,EditorProfile.Get("compoundTab"));
+            var source=tab==null ? null : EditorCommands.Call(tab,EditorProfile.Get("sourceCompound"));
+            if(source!=null && EditorCommands.Call(source,EditorProfile.Get("compoundImplementation")) is {} impl)
+                return impl;
+        }
+        return EditorProfile.Graph(canvas);
+    }
+    internal static string CommentKey(object graph, uint? nodeId, double x = 0, double y = 0)
+    {
         var prefix=graph.GetType().GetProperty("resourceItemTextType")?.GetValue(graph)+"/"+
             graph.GetType().GetProperty("resourceItemTextGuid")?.GetValue(graph);
-        if(owner.GetType().FullName==CommentEditor.FreeComment)
-        {
-            int Coord(string key)=>BitConverter.SingleToInt32Bits(Convert.ToSingle(owner.GetType().GetProperty(key)!.GetValue(owner)));
-            return $"{prefix}/free/{Coord("xPos"):X8}/{Coord("yPos"):X8}";
-        }
-        var node=ParentModel(owner,EditorProfile.Get("node"));
-        return node==null?null:prefix+"/node/"+node.GetType().GetProperty("id")!.GetValue(node);
+        if (nodeId != null) return prefix+"/node/"+nodeId;
+        return $"{prefix}/free/{BitConverter.SingleToInt32Bits((float)x):X8}/{BitConverter.SingleToInt32Bits((float)y):X8}";
+    }
+
+    internal void RefreshComment()
+    {
+        GetBindingExpression(BodyProperty)?.UpdateTarget();
+        Render();
     }
     private void OnMoved(object? sender,PropertyChangedEventArgs args)
     {
@@ -688,12 +709,56 @@ internal static class CommentHistory
     {
         public Action? Previous;
         public readonly Dictionary<int,Entry> Entries=[];
+        public readonly Dictionary<int,(WeakReference<object> Step,CommentChange Change)> RemoteEntries=[];
         public int Last;
         public bool Inside;
     }
     // Weak keys: closing a graph must be able to release its native history and our sidecar
     // entries. A strong dictionary here would keep every closed graph alive.
     private static readonly ConditionalWeakTable<object,State> States=new();
+
+    internal sealed record CommentChange(string Key, List<NoteRun>? Before, List<NoteRun>? After,
+        (double Width, double Height)? BeforeSize, (double Width, double Height)? AfterSize)
+    {
+        public void Restore(bool undo)
+        {
+            NoteStyles.SetComment(Key, undo ? Before : After, undo ? BeforeSize : AfterSize);
+            foreach (var view in Application.Current.Windows.Cast<Window>().SelectMany(GraphPicture.Children<CommentView>)
+                .Where(v => v.IsLoaded && v.CurrentAnchor == Key).ToArray())
+                view.RefreshComment();
+        }
+    }
+
+    internal static void CommitRemote(object history, string name, CommentChange change, Action edit)
+    {
+        var state = StateFor(history);
+        var before = Index(history);
+        state.Inside = true;
+        try
+        {
+            var scope = history.GetType().Assembly.GetType(EditorProfile.Get("historyScope"), true)!;
+            var begin = scope.GetMethod(EditorProfile.Get("beginNamedHistory"))!;
+            change.Restore(false);
+            try
+            {
+                using (var transaction = (IDisposable)begin.Invoke(null, [history, name])!) edit();
+                var index = Index(history);
+                if (index != before + 1) throw new InvalidOperationException("编辑器没有记录注释变更");
+                foreach (var key in state.RemoteEntries.Keys.Where(k => k >= index).ToArray()) state.RemoteEntries.Remove(key);
+                foreach (var key in state.Entries.Keys.Where(k => k >= index).ToArray()) state.Entries.Remove(key);
+                var step = NativeStep(history, index) ?? throw new InvalidOperationException("找不到注释历史记录");
+                state.RemoteEntries[index] = (new WeakReference<object>(step), change);
+                state.Last = index;
+            }
+            catch
+            {
+                if (Index(history) == before + 1) EditorCommands.Call(history, "Undo");
+                change.Restore(true);
+                throw;
+            }
+        }
+        finally { state.Inside = false; }
+    }
 
     internal static void Commit(object owner,string anchor,CommentView view,
         double beforeWidth,double beforeHeight,double afterWidth,double afterHeight,
@@ -753,6 +818,7 @@ internal static class CommentHistory
             // The history index is the counter used by Undo/Redo callbacks. Entries must be
             // keyed by exactly that value; guessing a neighbouring title shifted every step.
             int slot=index;
+            foreach (var k in state.RemoteEntries.Keys.Where(k => k >= slot).ToArray()) state.RemoteEntries.Remove(k);
             state.Entries[slot]=new(anchor,new WeakReference<CommentView>(view),
                 beforeWidth,beforeHeight,afterWidth,afterHeight,beforeRuns,afterRuns);
             state.Last=index;
@@ -946,8 +1012,26 @@ internal static class CommentHistory
             return state;
         }
     }
+    private static object? NativeStep(object history,int index)
+    {
+        var list=history.GetType().GetField(EditorProfile.Get("historyEntries"),Any)?.GetValue(history);
+        var step=list?.GetType().GetProperty("Last")?.GetValue(list);
+        int count=Count(history);
+        if(index<1 || index>count)return null;
+        for(int i=count;i>index && step!=null;i--)
+            step=step.GetType().GetProperty("Previous")?.GetValue(step);
+        return step;
+    }
     private static void Apply(object history,State state,int index,bool undo)
     {
+        if(state.RemoteEntries.TryGetValue(index,out var change))
+        {
+            // A local edit after Undo reuses the index of the discarded redo branch.
+            if(change.Step.TryGetTarget(out var step) && ReferenceEquals(NativeStep(history,index),step))
+                change.Change.Restore(undo);
+            else state.RemoteEntries.Remove(index);
+            return;
+        }
         if(!state.Entries.TryGetValue(index,out var entry))return;
         if(entry.BeforeRuns!=null && entry.AfterRuns!=null)
         {

@@ -26,7 +26,7 @@ cd miliastra-sandbox-plus
 4. **复制并还原**：按清单复制编辑器；安装目录里若残留旧实验的 `OfflineCanvas.dll`、`CanvasHookRouter.dll` 等清单外文件会被移除（否则编辑器会优先加载它们，跑的是旧扩展）；被替换过的官方文件（如 `hostfxr.dll`，原件被改名成 `hostfxr_real.dll`）会按 md5 自动还原。
 5. **节点定义索引**：从仓库自带的 `数据\编辑器补充\node_defs.json` 自动补入（游戏安装目录里没有这个文件），也可用 `-NodeDefs <文件>` 覆盖。
 6. **准备 Python**：随包 `运行环境\Python` → `%LOCALAPPDATA%\BeyondEditorMCP\python-v1` → 系统 `python`；都没有则提示安装（只影响关卡列表与 MCP）。
-7. **构建**：`dotnet build` 产出 `TCP平台/WpfCanvas/bin/r1.10.1/OfflineCanvas.dll` 与 `TCP平台/原生路径还原-CSharp/bin/r3.20/NativeSession.exe`。
+7. **构建**：`dotnet build` 产出 `TCP平台/WpfCanvas/bin/r1.11.0/OfflineCanvas.dll` 与 `TCP平台/原生路径还原-CSharp/bin/r3.21/NativeSession.exe`。
 8. **符号自检**：用构建产物执行 `OfflineCanvas.dll --check-editor`，确认该编辑器能被离线扩展加载。
 9. **生成整包清单**：写出 `文件清单.json`（UTF-8 无 BOM），可随时用 `verify_files.py` 复核。
 
@@ -106,6 +106,9 @@ TCP平台/原生路径还原-CSharp（原生宿主 / 关卡读写）
 ```
 
 ## MCP
+
+适配器 1.8.0、宿主 r3.21 和画布扩展 r1.11.0 提供 23 个工具、5 个资源模板和 109 项操作。通过 `editor_operations` 查当前可用项，再用 `editor_invoke` 执行。修改关卡前先调用 `backup.create`。文件夹管理、信号、复合节点、注释、整理、内容校验和还原示例见 [MCP 使用说明](TCP平台/MCP/README.md)。
+
 
 ```powershell
 .\生成MCP配置.ps1 -Client VSCode

@@ -7,7 +7,7 @@ import struct
 import sys
 import time
 
-sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
+sys.path[:0]=[str(Path(__file__).resolve().parent),str(Path(__file__).resolve().parent.parent)]
 from archive import fields, values, only, message, number
 from editor_host import node_info, num, wire_fields
 
@@ -29,7 +29,8 @@ def references(record,path):
 
 def documents(level,graph):
     section=only(level,10)
-    graph_rows={graph_key(only(only(r,1),1)):r for tag in (1,4) for r in values(section,tag)}
+    graph_rows={graph_key(only(only(r,1),1)):r for tag in (1,4) for r in values(section,tag)
+                if num(only(only(r,1),1),2) in CATEGORIES}
     defs={};templates={};compound={};struct_defs={};signals={}
     for row in values(section,2):
         node=only(row,1);head=only(node,4);key=(23,0,num(only(head,1),5));defs[key]=row

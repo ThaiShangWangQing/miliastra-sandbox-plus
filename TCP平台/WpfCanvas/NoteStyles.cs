@@ -173,6 +173,21 @@ internal static class NoteStyles
         }
         else data.Remove(key);
     });
+
+    internal static void SetComment(string key, List<NoteRun>? runs, (double Width, double Height)? frame) =>
+        Update(data =>
+        {
+            if (data.Remove(key, out var old) && HasStyle(old))
+                data[VersionKey(key, NoteRun.NativeText(old))] = old;
+            if (runs != null)
+            {
+                var version = VersionKey(key, NoteRun.NativeText(runs));
+                if (HasStyle(runs)) data[key] = data[version] = runs;
+                else data.Remove(version);
+            }
+            if (frame is {} size) data[key+"/frame"] = [new NoteRun("", ImageWidth:size.Width, ImageHeight:size.Height)];
+            else data.Remove(key+"/frame");
+        });
     // Frame width/height live beside the rich text under a "/frame" key so the JSON shape
     // stays a dictionary of note runs and copy/move logic can treat it like any other key.
     internal static (double Width,double Height)? ReadFrame(string key)

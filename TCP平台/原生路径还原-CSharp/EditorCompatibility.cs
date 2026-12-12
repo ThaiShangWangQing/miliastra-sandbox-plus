@@ -56,6 +56,48 @@ internal static class EditorCompatibility
         }
         CheckType("canvas",["vmConnections","vmFreeComments","renderTransComp"],[config["historyGetter"]],[]);
         CheckType("node",["Bounds"],[],[config["nodeModelField"]]);
+        // Resolve members on their declaring type or a base class. An overload with
+        // a different argument count must not hide a usable bridge endpoint.
+        void Bridge(string key, params (string Symbol, int Arity)[] targets)
+        {
+            if (!config.TryGetValue(key, out var name)) { missing.Add("profile." + key); return; }
+            if (!types.TryGetValue(name, out var h)) { missing.Add(name); return; }
+            var signatures = new HashSet<(string, int)>();
+            while (!h.IsNil)
+            {
+                var owner = md.GetTypeDefinition(h);
+                foreach (var member in owner.GetMethods())
+                {
+                    var method = md.GetMethodDefinition(member);
+                    var signature = md.GetBlobReader(method.Signature);
+                    if (signature.ReadSignatureHeader().IsGeneric) signature.ReadCompressedInteger();
+                    signatures.Add((md.GetString(method.Name), signature.ReadCompressedInteger()));
+                }
+                if (owner.BaseType.Kind != HandleKind.TypeDefinition) break;
+                h = (TypeDefinitionHandle)owner.BaseType;
+            }
+            foreach (var (symbol, arity) in targets)
+                if (!config.TryGetValue(symbol, out var method)) missing.Add("profile." + symbol);
+                else if (!signatures.Contains((method, arity))) missing.Add($"{name}.{method}/{arity}");
+        }
+        Bridge("canvas", ("saveGraph", 0), ("saveCompound", 0));
+        Bridge("windowManager", ("openGraph", 4), ("openCompound", 4));
+        if (config.TryGetValue("openGraphKey", out var keyLookup)) CheckType("windowManager", [], [keyLookup], []);
+        else missing.Add("profile.openGraphKey");
+        Bridge("resourceKey", ("graphKeyLookup", 0), ("definitionKeyLookup", 0));
+        Bridge("compoundModel", ("compoundImplementation", 0));
+        Bridge("editorTab", ("tabContent", 0));
+        Bridge("compoundTab", ("sourceCompound", 0));
+        Bridge("menuEntry", ("menuClick", 0));
+        Bridge("graphModel", ("newFreeComment", 5), ("deleteFreeComment", 2), ("riskSharedNodeExempt", 1));
+        Bridge("textModel", ("commentRecord", 0));
+        Bridge("commentData", ("commentText", 0));
+        Bridge("historyType", ("historyIndex", 0), ("historyCount", 0), ("recordProperty", 2));
+        CheckType("canvas", [], ["Undo", "Redo"], []);
+        CheckType("node", ["vmComment"], [], []);
+        CheckType("freeComment", [], ["GetKey"], []);
+        if (config.TryGetValue("historyEntries", out var entries)) CheckType("historyType", [], [], [entries]);
+        else missing.Add("profile.historyEntries");
         if(config.TryGetValue("coordinateSettings",out var settings)){
             var chain=settings.Split('+');
             types.TryGetValue(chain[0],out var owner);

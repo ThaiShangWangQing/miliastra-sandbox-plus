@@ -16,8 +16,8 @@ internal static class NativeGraphContentValidation
     }
     private sealed record Graph(int Family, uint Id, string Name, object Model);
 
-    private static ValidationRow Row(string status, string detail, string id = "", string name = "", int family = 0) =>
-        new("risk", status, "1", Title, detail, id, name, family == 0 ? null : family.ToString());
+    private static ValidationRow Row(string status, string detail, string id = "", string name = "", int family = 0, string? nodeId = null) =>
+        new("risk", status, "1", Title, detail, id, name, family == 0 ? null : family.ToString(), nodeId);
 
     // Locate the live model by (family, id) and ask the editor's own window manager to open it.
     // Manually scanning the same registry the risk check reads keeps this aligned with the
@@ -98,8 +98,9 @@ internal static class NativeGraphContentValidation
                     var g = cursor.Current;
                     if (!GraphType.IsInstanceOfType(g)) continue;
                     var identity = Invoke("IKKyQ4RJsX2ExD9O9q9l", "Q0kR19Od6gM", g)!;
-                    var id = (uint)Property(Property(identity, "Value"), "id");
-                    var name = (string)Property(Property(g, "name"), "Value");
+                    if (Property(Property(identity, "Value"), "id") is not uint id)
+                        throw new InvalidDataException("当前画布缺少节点图 ID。");
+                    var name = Property(Property(g, "name"), "Value") as string ?? "";
                     graphs.Add(new(family, id, name, g));
                 }
             }
@@ -120,7 +121,8 @@ internal static class NativeGraphContentValidation
             merge.Invoke(wire, [Activator.CreateInstance(merge.GetParameters()[0].ParameterType, [saved.GraphBody.ToArray()])]);
             var rawKey = Invoke("FmpFsf3CQVgB3tjvC36w", "G7K31mHAfdc", wire);
             var identity = Invoke("JAMbcMRzkMoHqdZVqrnR", "CgKRzDJnyDs", rawKey)!;
-            if ((uint)Property(identity, "id") != id) throw new InvalidDataException("保存的节点图 ID 与索引不一致。");
+            if (Property(identity, "id") is not uint graphId || graphId != id)
+                throw new InvalidDataException("保存的节点图 ID 与索引不一致。");
             var factory = GraphType.BaseType!.GetMethod("OIglQDrEvB2", Any)!.MakeGenericMethod(GraphType);
             var model = factory.Invoke(null, [Activator.CreateInstance(factory.GetParameters()[0].ParameterType)])!;
             try
@@ -235,7 +237,7 @@ internal static class NativeGraphContentValidation
             string key = nodeId + ":" + pinIndex + ":" + (pinKey?.GetHashCode() ?? 0) + ":" + input;
             if (cache.TryGetValue(key, out var cached)) return cached;
             string? name = null;
-            int kind = 0;
+            int kind = Convert.ToInt32(Field(pinKey, Profile("pinDirection", "Jpdlw88eWeu")) ?? 0);
             try
             {
                 if (nodes.TryGetValue(nodeId, out var node))
@@ -251,7 +253,7 @@ internal static class NativeGraphContentValidation
                             ? pinKey
                             : MakePinKey(getPin.GetParameters()[0].ParameterType, pinIndex);
                         var view = getPin.Invoke(node, [argument]);
-                        if (view != null) kind = PinKind(view);
+                        if (view != null && kind == 0) kind = PinKind(view);
                         var pin = view?.GetType().GetMethod(Profile("pinDefinition","vuOlwVJHEeG"), Any)?.Invoke(view, null);
                         name = Pick(pin, "name", "desc");
                         if (string.IsNullOrWhiteSpace(name)) name = Pick(view, "connectorName", "name", "desc");
@@ -264,7 +266,8 @@ internal static class NativeGraphContentValidation
                             m.GetParameters()[0].ParameterType.GetField(Profile("pinIndexField","nb2lw7tlbad"), Any) != null);
                         if (method != null)
                         {
-                            var argument = MakePinKey(method.GetParameters()[0].ParameterType, pinIndex);
+                            var type = method.GetParameters()[0].ParameterType;
+                            var argument = pinKey != null && pinKey.GetType() == type ? pinKey : MakePinKey(type, pinIndex);
                             var pin = method.Invoke(definition, [argument]);
                             name = Pick(pin, "name", "desc");
                         }
@@ -275,6 +278,8 @@ internal static class NativeGraphContentValidation
             string part;
             if (!string.IsNullOrWhiteSpace(name))
                 part = input ? $"的入引脚「{name}」" : $"的出引脚「{name}」";
+            else if (kind is 3 or 4)
+                part = input ? $"的运算入引脚（索引 {pinIndex}）" : $"的运算出引脚（索引 {pinIndex}）";
             else
             {
                 // Flow/exec pins have no display name in the native graph; name them by their
@@ -393,13 +398,17 @@ internal static class NativeGraphContentValidation
                         foreach (uint neighbour in next) pending.Push(neighbour);
                 }
             }
-            var reported = new HashSet<(uint, uint)>();
+            var exempt = graph.GetType().GetMethod(Profile("riskSharedNodeExempt", "uj0ls2I9GkG"), Any)
+                ?? throw new MissingMethodException("未找到原生跨逻辑子图共用节点判断");
+            var reported = new HashSet<(uint, object?, uint, object?)>();
             foreach (var link in links)
             {
                 if (!reach.TryGetValue(link.From, out var fromRoots) ||
                     !reach.TryGetValue(link.To, out var toRoots) || fromRoots.SetEquals(toRoots)) continue;
-                var pair = link.From < link.To ? (link.From, link.To) : (link.To, link.From);
-                if (!reported.Add(pair)) continue;
+                // Ob0lsxtplW1 permits a repeated target when the editor's own
+                // uj0ls2I9GkG predicate exempts it. Keep parallel pin pairs distinct.
+                if (!byId.TryGetValue(link.To, out var target) || exempt.Invoke(graph, [target]) is true) continue;
+                if (!reported.Add((link.From, link.FromKey, link.To, link.ToKey))) continue;
                 string name = byId.TryGetValue(link.From, out var source) ? NodeName(source) : "";
                 result.Add((link.From.ToString(), name,
                     $"{Label(byId, link.From)} {PinPart(byId, pinNames, link.From, link.FromPin, link.FromKey)}" +
@@ -499,7 +508,7 @@ internal static class NativeGraphContentValidation
                     foreach (var detail in details)
                         output.Add(Row("warning",
                             detail.Detail,
-                            g.Id.ToString(), g.Name, g.Family));
+                            g.Id.ToString(), g.Name, g.Family, detail.NodeId));
             }
             if (issue == null) valid++;
         }

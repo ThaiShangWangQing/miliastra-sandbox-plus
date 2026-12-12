@@ -7,12 +7,15 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import uuid
 
 ROOT=Path(__file__).resolve().parent
 EDITOR=ROOT/"编辑器"
 PLATFORM=ROOT/"TCP平台"
-CANVAS=PLATFORM/"WpfCanvas/bin/r1.10.1"
+sys.path.insert(0,str(PLATFORM))
+from editor_payload import copy_listed_editor
+CANVAS=PLATFORM/"WpfCanvas/bin/r1.11.0"
 PROFILE=CANVAS/"editor-profile.json"
 
 def dotnet():
@@ -44,11 +47,16 @@ def update(source,profile,apply):
     if busy:raise RuntimeError("请先关闭此离线沙箱的编辑器和 TCP 会话")
     # Staging and backup share a volume with the live directory, so directory renames are atomic.
     stage=ROOT/("编辑器-待更新-"+uuid.uuid4().hex[:8]);stage.mkdir()
-    for p in source.iterdir():
+    for p in (() if copy_listed_editor(source, stage) else source.iterdir()):
         if p.is_dir() and not p.name.startswith((".","_")) and p.name.lower() not in {"log","logs","backup","backups"}:
             shutil.copytree(p.resolve(),stage/p.name)
-        elif p.is_file() and p.suffix.lower() in {".exe",".dll",".config",".json"} and p.name!="0Harmony.dll":
+        elif p.is_file() and p.suffix.lower() in {".exe",".dll",".config",".json"}:
             shutil.copy2(p,stage/p.name)
+    defs=ROOT/"数据/编辑器补充/node_defs.json"
+    destination=stage/"Resource/Json/Beyond/node_defs.json"
+    if defs.exists() and not destination.exists():
+        destination.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copy2(defs,destination)
     (stage/"Log").mkdir(exist_ok=True)
     check(stage,profile)
     backup=PLATFORM/"版本备份"/("编辑器更新前-"+datetime.now().strftime("%Y%m%d-%H%M%S-%f"))

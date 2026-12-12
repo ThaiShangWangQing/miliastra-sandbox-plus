@@ -166,14 +166,18 @@ internal sealed partial class LevelEdits
             var pin=sent[i];
             var type=Wire.One(pin,4);
             ulong valueType=Proto.Number(type,4);
-            if(valueType is not (1 or 4 or 5 or 6 or 20) || Wire.Num(pin,2)!=1)
+            if(!SignalTypes.ContainsKey(valueType) || Wire.Num(pin,2)!=1)
                 throw new InvalidDataException($"Unsupported signal parameter type in {name}");
             var param=Wire.Join(Wire.Blob(1,Wire.One(pin,1)),Wire.UInt(2,valueType),Wire.UInt(3,1),Wire.UInt(4,Proto.Number(pin,8)));
             var others=scripted==null?new[]{received[i],forwarded[i]}:new[]{received[i],forwarded[i],scripted[i]};
             for(int role=0;role<others.Length;role++)
             {
                 var other=others[role];
-                if(!Wire.One(pin,1).AsSpan().SequenceEqual(Wire.One(other,1)) || Wire.Num(Wire.One(other,4),4)!=valueType)
+                // The client sender uses BeyondClientFrogprintParam. Older packages can
+                // retain the server's code in this slot, so keep that projection readable.
+                var otherType=Wire.Num(Wire.One(other,4),4);
+                bool mappedClient=role==1 && otherType==SignalTypes[valueType].Client;
+                if(!Wire.One(pin,1).AsSpan().SequenceEqual(Wire.One(other,1)) || otherType!=valueType && !mappedClient)
                     throw new InvalidDataException($"Mismatched parameter in signal {name}");
                 param=Wire.Join(param,Wire.UInt(5+role,Proto.Number(other,8)));
             }

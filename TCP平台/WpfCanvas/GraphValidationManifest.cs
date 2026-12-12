@@ -8,6 +8,44 @@ internal static class GraphValidationManifest
     internal sealed record Entry(string Name, int Nodes, ReadOnlyMemory<byte> GraphBody);
     private readonly record struct Field(int Tag, int Type, ulong Number, ReadOnlyMemory<byte> Data);
 
+    internal static uint CheckCompound(uint family, byte[] draft, byte[] implementation)
+    {
+        // WPF adds the implementation key and the interface-pin table when committing
+        // a 21004 draft. Compare every other value, including all nodes and comments.
+        var key = Fields(Body(implementation, 1)).ToArray();
+        if (!key.Any(f => f is { Tag: 2, Type: 0 } && f.Number == family) ||
+            !key.Any(f => f is { Tag: 3, Type: 0, Number: 21002 }))
+            throw new InvalidDataException("原生复合图没有可核验的实现图。");
+        var a = Fields(draft).Where(f => f.Tag is not (1 or 4)).ToArray();
+        var b = Fields(implementation).Where(f => f.Tag is not (1 or 4)).ToArray();
+        if (a.Length != b.Length || !a.Zip(b).All(pair =>
+            pair.First.Tag == pair.Second.Tag && pair.First.Type == pair.Second.Type &&
+            pair.First.Number == pair.Second.Number && pair.First.Data.Span.SequenceEqual(pair.Second.Data.Span)))
+            throw new InvalidDataException("原生复合图草稿和实现图内容不一致，无法确认保存。");
+        return checked((uint)key.Single(f => f is { Tag: 5, Type: 0 }).Number);
+    }
+
+    // Local TCP saves can retain fields the 7.2 WPF does not display. A full byte match
+    // is conclusive. A mismatch must never be turned into a successful save receipt.
+    internal static string? VerifySave(string path, uint family, uint id, byte[] expected, CancellationToken token)
+    {
+        var file = File.ReadAllBytes(path);
+        if (file.Length < 24 || BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(16)) != file.Length - 24)
+            throw new InvalidDataException("当前关卡 GIL 长度不正确。");
+        foreach (var section in Fields(file.AsMemory(20, file.Length - 24)).Where(f => f is { Tag: 10, Type: 2 }))
+        foreach (var item in Fields(section.Data).Where(f => f.Type == 2 && f.Tag is 1 or 4))
+        {
+            token.ThrowIfCancellationRequested();
+            var bytes = Body(item.Data, 1);
+            var key = Body(bytes, 1);
+            if (!Fields(key).Any(f => f is { Tag: 2, Type: 0 } && f.Number == family) ||
+                !Fields(key).Any(f => f is { Tag: 5, Type: 0 } && f.Number == id)) continue;
+            return bytes.Span.SequenceEqual(expected)
+                ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file)).ToLowerInvariant() : null;
+        }
+        return null;
+    }
+
     internal static Dictionary<(int Family, uint Id), Entry> Load(string? path, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new InvalidDataException("未获得当前关卡路径。");

@@ -100,7 +100,7 @@ internal static partial class GraphLayout
     internal static ItemsControl NodeControl(object canvas)=>Application.Current.Windows.Cast<Window>().SelectMany(GraphPicture.Children<ItemsControl>)
         .First(c=>c.IsVisible && ReferenceEquals(c.DataContext,canvas) &&
             c.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.ParentBinding.Path.Path=="vmDisplayNodes");
-    internal static async Task Arrange(object canvas,Rect? area=null)
+    internal static async Task Arrange(object canvas,Rect? area=null,IReadOnlySet<uint>? selected=null)
     {
         var control=NodeControl(canvas);
         var all=((IEnumerable)P(canvas,"vmNodes")).Cast<object>().ToArray();
@@ -140,7 +140,8 @@ internal static partial class GraphLayout
             }
             foreach(var n in nodes.Values)n.VisibleLinks=n.Links.Count;
             IncludePinReferences(nodes);
-            var movable=nodes.Values.Where(n=>area==null || area.Value.Contains(n.Box)).ToHashSet();
+            var movable=nodes.Values.Where(n=>(selected==null || selected.Contains(n.Id)) &&
+                (area==null || area.Value.Contains(n.Box))).ToHashSet();
             if(movable.Count==0)return;
 
             // Free comments keep their coordinates; translate the plan only when an annotation would cover a node.
@@ -173,7 +174,7 @@ internal static partial class GraphLayout
             }
             control.UpdateLayout();
             var bounds=Rect.Empty;foreach(var n in movable)bounds.Union(new Rect(n.X,n.Y,n.Box.Width,n.Box.Height));
-            if(area==null)Fit(canvas,control,nodePanel!,bounds);
+            if(area==null && selected==null)Fit(canvas,control,nodePanel!,bounds);
             EditorEvents.Log("layout","Arranged",$"{movable.Count}/{nodes.Count} nodes; {changes.Count} coordinates");
         }finally{if(expanded){control.SetCurrentValue(ItemsControl.ItemsSourceProperty,source);control.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.UpdateTarget();}}
     }
@@ -377,6 +378,18 @@ internal static partial class GraphLayout
         if(desired<=lo || desired>=hi)return desired;
         return desired-lo<hi-desired?lo:hi;
     }
+    internal static async Task Center(object canvas, Rect bounds)
+    {
+        var control = NodeControl(canvas);
+        control.UpdateLayout();
+        await control.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+        var panel = GraphPicture.Children<Panel>(control).FirstOrDefault(p => p.IsItemsHost)
+            ?? throw new InvalidOperationException("画布未完成布局");
+        Fit(canvas, control, panel, bounds);
+        control.UpdateLayout();
+        await control.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+    }
+
     private static void Fit(object canvas,FrameworkElement control,Visual panel,Rect world)
     {
         FrameworkElement? viewport=null;

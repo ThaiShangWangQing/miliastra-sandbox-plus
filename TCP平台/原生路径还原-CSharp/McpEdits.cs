@@ -57,8 +57,16 @@ internal sealed partial class LevelEdits
             switch(op)
             {
                 case "graph.duplicate":
-                    var copy=Raw("recordBase64");
+                    byte[] copy;
+                    if (a["recordBase64"] != null) copy=Raw("recordBase64");
+                    else
+                    {
+                        var requested = (Id("family"), Id("id"));
+                        copy = Wire.One(Proto.Records(Wire.One(root,10),1).Single(r => Key(r) == requested),1);
+                    }
                     var source=Wire.One(copy,1);
+                    if (a["family"] != null && (Wire.Num(source,2),Wire.Num(source,5)) != (Id("family"),Id("id")))
+                        throw new InvalidDataException("源图标识与正文不一致");
                     if(Wire.Num(source,3)!=21001 || !Proto.Records(Wire.One(root,10),1).Any(r=>Key(r)==(Wire.Num(source,2),Wire.Num(source,5))))
                         throw new InvalidDataException("未找到源节点图");
                     var newName=McpControl.Text(a,"name");
@@ -66,7 +74,8 @@ internal sealed partial class LevelEdits
                     copy=Wire.Edit(copy,1,k=>Wire.Join(Wire.Raw(k).Where(f=>f.Field!=5).SelectMany(f=>f.Bytes).ToArray()));
                     copy=Wire.Edit(copy,2,_=>null,Str("name"));
                     root=CreateGraph(root,[Wire.Blob(17,Wire.Blob(1,copy)),Wire.UInt(12,Id("folderId"))],out var duplicateId);
-                    output["id"]=duplicateId.ToString();break;
+                    output["id"]=duplicateId.ToString();
+                    output["family"]=Wire.Num(source,2).ToString();break;
                 case "graph.create":
                     ulong family=Id("family");
                     root=EnsureImportCategory(root,DirectoryFor(family).Category);
@@ -90,16 +99,35 @@ internal sealed partial class LevelEdits
                     }
                     else folder=Id("id");
                     var request=Wire.Join(Wire.UInt(1,category),Wire.UInt(2,folder));
-                    if(op=="folder.delete") root=DeleteFolder(root,request);
+                    if(op=="folder.delete")
+                    {
+                        _ = FolderName(root,category,folder);
+                        root=DeleteFolder(root,request);
+                    }
                     else
                     {
-                        byte[] folderName=Str("name");
+                        byte[] folderName=op=="folder.move" && a["name"]==null
+                            ? FolderName(root,category,folder) : Str("name");
+                        if (op=="folder.move" && Id("parentId")==0)
+                            throw new InvalidDataException("目标父目录无效");
                         root=EditFolder(root,Wire.Join(request,Wire.UInt(3,op=="folder.rename"?0:Id("parentId")),
                             Wire.Blob(4,folderName),Wire.UInt(5,op=="folder.create"?6UL:3UL)));
                     }
                     output["id"]=folder.ToString();break;
+                case "folder.duplicate":
+                    root=DuplicateFolder(root,Id("category"),Id("id"),Id("parentId"),Str("name"),output);
+                    break;
+                case "script.move":
+                    root=MoveGraph(root,Wire.Join(Wire.UInt(1,69),Wire.UInt(2,Id("folderId")),
+                        Wire.UInt(3,7900),Wire.UInt(4,Id("id"))));
+                    break;
                 case "resource.move":
                     root=MoveGraph(root,Wire.Join(Wire.UInt(1,Id("category")),Wire.UInt(2,Id("folderId")),Wire.UInt(3,Id("page")),Wire.UInt(4,Id("id"))));break;
+                case "graph.move":
+                    var location=DirectoryFor(Id("family"));
+                    root=MoveGraph(root,Wire.Join(Wire.UInt(1,location.Category),Wire.UInt(2,Id("folderId")),
+                        Wire.UInt(3,location.Page),Wire.UInt(4,Id("id"))));
+                    break;
                 case "script.create":
                     root=EditScript(root,"create",[Wire.Blob(15,Str("name")),Wire.UInt(12,Id("folderId")),[],Wire.Blob(15,[])],out var scriptId);
                     output["id"]=scriptId.ToString();break;
@@ -150,8 +178,13 @@ internal sealed partial class LevelEdits
                     root=SaveDefinitions(root,edits,true);
                     root=SaveSignals(root,applied,edits,out bool complete);
                     if(!complete) throw new InvalidDataException("Incomplete signal definitions");break;
+                case "signal.create": case "signal.edit": case "signal.rename": case "signal.delete": case "signal.place":
+                    root=EditSignal(root,op,a,output,touchedGraphs);break;
+                case "compound.create": case "compound.edit": case "compound.delete": case "compound.bind":
+                case "compound.extract": case "graph.properties.set":
+                    root=EditCompound(root,op,a,output,touchedGraphs);break;
                 case "graph.replace": case "node.move": case "node.add": case "node.instantiate": case "node.replace": case "node.remove":
-                case "pin.set": case "pin.reset": case "edge.connect": case "edge.disconnect":
+                case "pin.add": case "pin.set": case "pin.reset": case "edge.connect": case "edge.disconnect":
                 case "variable.add": case "variable.replace": case "variable.remove":
                     var editedKey=(Id("family"),Id("id"));
                     root=McpGraphEdit(root,op,a,editedKey);
@@ -164,6 +197,7 @@ internal sealed partial class LevelEdits
         if(touchedGraphs.Count!=0)
         {
             var section=Wire.One(root,10);
+            ValidateCompoundCalls(section, touchedGraphs);
             foreach(var graph in Proto.Records(section,1).Concat(Proto.Records(section,4)).Where(g=>touchedGraphs.Contains(Key(g))))
             {
                 var nodes=Proto.Records(Wire.One(graph,1),3).ToDictionary(n=>Proto.Number(n,1));
@@ -172,6 +206,66 @@ internal sealed partial class LevelEdits
                     if(!nodes.ContainsKey(Proto.Number(link,1))) throw new InvalidDataException("Dangling graph edge endpoint");
             }
         }
+        return root;
+    }
+
+    private static byte[] FolderName(byte[] root, ulong category, ulong id)
+    {
+        byte[] name = [];
+        Folder(root, category, id, folder =>
+        {
+            name = Proto.Records(folder,1).SingleOrDefault() ?? [];
+            return folder;
+        });
+        return name;
+    }
+
+    private static byte[] DuplicateFolder(byte[] root, ulong category, ulong id, ulong parent,
+        byte[] name, JsonObject output)
+    {
+        if (id <= 2 || name.Length == 0) throw new InvalidDataException("只能复制命名文件夹");
+        byte[] source = [];
+        Folder(root, category, id, folder => source = folder);
+        var cat = Proto.Records(Wire.One(root,6),1).Single(c => Wire.Num(c,1) == category);
+        static ulong MaxId(byte[] f) => Math.Max(Wire.Num(f,3), Proto.Records(f,4).Select(MaxId).DefaultIfEmpty().Max());
+        ulong last = Math.Max(MaxId(Wire.One(cat,2)),MaxId(Wire.One(cat,3)));
+        var created = new JsonArray();
+        ulong Clone(byte[] folder, ulong destination, byte[] label)
+        {
+            ulong fresh = checked(++last);
+            root = EditFolder(root,Wire.Join(Wire.UInt(1,category),Wire.UInt(2,fresh),
+                Wire.UInt(3,destination),Wire.Blob(4,label),Wire.UInt(5,6)));
+            foreach (var leaf in Proto.Records(folder,5))
+            {
+                ulong page = Wire.Num(leaf,1), original = Wire.Num(leaf,2);
+                ulong assigned;
+                if (category == 69 && page == 7900)
+                {
+                    var entry = Proto.Records(Wire.One(root,50),1).Single(s => Wire.Num(s,1) == original);
+                    if (Proto.Records(entry,3).Any(p => p.Length > 0))
+                        throw new InvalidDataException("外链脚本需要独立映射路径，请先复制或解除脚本映射");
+                    root = EditScript(root,"create",[Wire.Blob(15,Wire.One(entry,2)),Wire.UInt(12,fresh),[],Wire.Blob(15,[])],out assigned);
+                    ulong newScript = assigned;
+                    root = Wire.Edit(root,50,s => Wire.Edit(s,1,r => Wire.Num(r,1)==newScript
+                        ? SetNumber(entry,1,newScript) : r));
+                }
+                else
+                {
+                    var graph = Proto.Records(Wire.One(root,10),1).SingleOrDefault(g => {
+                        var key = Key(g);
+                        return key.Id == original && DirectoryFor(key.Family) == (category,page);
+                    }) ?? throw new InvalidDataException($"文件夹内含无法作为普通节点图复制的资源 {page}/{original}");
+                    var copy = Wire.Edit(graph,1,g => Wire.Edit(g,1,k => Wire.Join(
+                        Wire.Raw(k).Where(x => x.Field!=5).Select(x => x.Bytes).ToArray())));
+                    root = CreateGraph(root,[Wire.Blob(17,copy),Wire.UInt(12,fresh)],out assigned);
+                }
+                created.Add(new JsonObject { ["page"]=page.ToString(), ["source"]=original.ToString(), ["id"]=assigned.ToString() });
+            }
+            foreach (var child in Proto.Records(folder,4)) Clone(child,fresh,Wire.One(child,1));
+            return fresh;
+        }
+        output["id"]=Clone(source,parent,name).ToString();
+        output["resources"]=created;
         return root;
     }
 
@@ -195,8 +289,8 @@ internal sealed partial class LevelEdits
             if(op.StartsWith("variable.",StringComparison.Ordinal))
             {
                 int i=0,index=op=="variable.add"?0:a["index"]!.GetValue<int>();
-                if(op!="variable.add" && (index<0 || index>=Proto.Records(g,7).Count())) throw new InvalidDataException("Variable index out of range");
-                g=Wire.Edit(g,7,v=>op!="variable.add" && i++==index?(op=="variable.remove"?null:Bytes("recordBase64")):v,op=="variable.add"?Bytes("recordBase64"):null);
+                if(op!="variable.add" && (index<0 || index>=Proto.Records(g,6).Count())) throw new InvalidDataException("Variable index out of range");
+                g=Wire.Edit(g,6,v=>op!="variable.add" && i++==index?(op=="variable.remove"?null:Bytes("recordBase64")):v,op=="variable.add"?Bytes("recordBase64"):null);
             }
             else
             {
@@ -241,11 +335,25 @@ internal sealed partial class LevelEdits
                 }
                 else if(op!="node.remove")
                 {
-                    var n=nodes[id];var pinKey=Bytes("pinKeyBase64");
-                    bool Match(byte[] p)=>Wire.One(p,1).AsSpan().SequenceEqual(pinKey);
+                    var n=nodes[id];
+                    var pinKey=op=="pin.add" ? new Port(a["kind"]!.GetValue<ulong>(),a["index"]!.GetValue<ulong>()).Key()
+                        : Bytes("pinKeyBase64");
+                    var requestedPin=Port.Read(pinKey);
+                    bool Match(byte[] p)=>op=="pin.add" ? Port.Read(Wire.One(p,1))==requestedPin
+                        : Wire.One(p,1).AsSpan().SequenceEqual(pinKey);
                     var old=Proto.Records(n,4).SingleOrDefault(Match);
                     var pin=old??Wire.Join(Wire.Blob(1,pinKey),Wire.Blob(2,pinKey));
-                    if(op=="pin.reset") pin=Wire.Edit(pin,3,_=>null);
+                    if(op=="pin.add")
+                    {
+                        if(old!=null) throw new InvalidDataException("目标引脚已存在");
+                        var config=NodeConfig(section,n) ?? throw new InvalidDataException("该节点的定义不可用");
+                        var declared=DeclaredPins(config).SingleOrDefault(p=>Port.Read(Wire.One(p,3))==requestedPin)
+                            ?? throw new InvalidDataException("节点定义未声明此类型和编号的引脚");
+                        var type=Proto.Records(declared,4).SingleOrDefault();
+                        if(type!=null && Wire.Num(type,4)!=0)
+                            pin=Wire.Join(pin,Wire.UInt(4,Wire.Num(type,4)));
+                    }
+                    else if(op=="pin.reset") pin=Wire.Edit(pin,3,_=>null);
                     else if(op=="pin.set") pin=Wire.Edit(pin,3,_=>null,Bytes("valueBase64"));
                     else
                     {

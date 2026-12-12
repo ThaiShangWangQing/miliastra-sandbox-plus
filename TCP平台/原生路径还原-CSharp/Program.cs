@@ -30,6 +30,7 @@ if (args.Length is < 1 or > 3 || (args.Length == 3 && args[2] != "--publish-port
 int port = args.Length >= 2 ? int.Parse(args[1]) : 0;
 using var saveReceipt = SaveSessionReceipt.ForHost(args[0]);
 var level = new LevelEdits(args[0]) { SaveObservation = saveReceipt };
+level.RecoverRestore();
 _ = level.Open();
 using var server = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
 server.Bind(new IPEndPoint(IPAddress.Loopback,port));
@@ -78,6 +79,7 @@ async Task Serve(Socket socket)
     var replies=new Dictionary<ulong,(byte[] Request,byte[] Reply)>();
     var published=new Dictionary<(ulong Family,ulong Id),byte[]>();
     var clientView=new Dictionary<(ulong Family,ulong Id),byte[]>();
+    var definitionSync=new LevelEdits.DefinitionSync();
     bool awaitingInitialSync=true;
     byte[]? pendingSignals=null;
     AssetLibrary? library=null;
@@ -99,6 +101,7 @@ async Task Serve(Socket socket)
                 if (cmd != 1001) return;
                 var opened=level.Open();
                 revision=opened.Revision;
+                definitionSync.Observe(opened.Packets);
                 foreach(var packet in opened.Packets.Where(p=>p.Command==1017))
                     foreach(var group in Proto.Records(packet.Body,1))
                         foreach(var doc in Proto.Records(group,3))
@@ -121,6 +124,7 @@ async Task Serve(Socket socket)
                 await SendRecords(stream,level.AccountDirectory,"Beyond_Debug_Log",3006);
                 control.Peers[peerId]=async (previous,next,packets,deleted,graphs)=>{
                     if(!revision.AsSpan().SequenceEqual(previous)) return false;
+                    definitionSync.Observe(packets);
                     foreach(var key in deleted)
                     {
                         deletedGraphs.Add(key);
@@ -129,6 +133,7 @@ async Task Serve(Socket socket)
                     }
                     foreach(var graph in graphs)
                     {
+                        if(Wire.Num(Wire.One(Wire.One(graph,1),1),3)==21002) continue;
                         var key=LevelEdits.Key(graph);
                         deletedGraphs.Remove(key);
                         published[key]=graph;
@@ -176,7 +181,7 @@ async Task Serve(Socket socket)
                     bool signalsComplete=false;
                     revision=level.Commit(revision,root=>{
                         var result=LevelEdits.SaveGraphs(root,delta.ToArray(),clientView);
-                        result=LevelEdits.SaveDefinitions(result,body,pendingSignals!=null);
+                        result=definitionSync.Save(result,body,pendingSignals!=null);
                         result=level.SaveScripts(result,body,8,false);
                         if(pendingSignals==null) return result;
                         return LevelEdits.SaveSignals(result,pendingSignals,body,out signalsComplete);

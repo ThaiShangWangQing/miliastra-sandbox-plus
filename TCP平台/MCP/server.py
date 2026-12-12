@@ -3,8 +3,12 @@ import argparse
 import asyncio
 import json
 import logging
+from pathlib import Path
+import sys
 from urllib.parse import urlsplit, unquote, parse_qs
 
+# The generated client commands use Python -I, which omits the script directory.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mcp_types as types
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
@@ -66,7 +70,7 @@ def read_uri(uri):
 async def read_resource(ctx, params):
     return types.ReadResourceResult(contents=[await asyncio.to_thread(read_uri,str(params.uri))])
 
-server=Server("beyond-offline-editor",version="1.7.0",on_list_tools=list_tools,on_call_tool=call_tool,
+server=Server("beyond-offline-editor",version="1.8.0",on_list_tools=list_tools,on_call_tool=call_tool,
               on_list_resources=resources,on_list_resource_templates=templates,on_read_resource=read_resource)
 
 async def stdio():

@@ -13,5 +13,6 @@
     <EmbeddedResource Include="BaseCatalog.pb" LogicalName="BaseCatalog.pb" Condition="Exists('BaseCatalog.pb')" />
     <EmbeddedResource Include="OfficialObjects.pb" LogicalName="OfficialObjects.pb" Condition="Exists('OfficialObjects.pb')" />
     <None Update="LuaCompiler/BeyondLuaSyntax.dll" Link="BeyondLuaSyntax.dll" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../../数据/编辑器补充/node_defs.json" LogicalName="McpNodeDefs.json" Condition="Exists('../../数据/编辑器补充/node_defs.json')" />
   </ItemGroup>
 </Project>

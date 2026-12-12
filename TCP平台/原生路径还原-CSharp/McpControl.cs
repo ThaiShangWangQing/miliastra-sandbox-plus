@@ -50,7 +50,8 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
                     var request=JsonNode.Parse(bytes)?.AsObject()??throw new InvalidDataException("Expected object");
                     // A WPF automation provider can dispatch TCP work on its UI thread.
                     // Leave the business gate available while asking that provider for state.
-                    using var dispatch=Text(request,"action").StartsWith("ui.",StringComparison.Ordinal)?null:await EnterAsync();
+                    string action = Text(request,"action");
+                    using var dispatch=IsEditorAction(action) || action=="close" ? null : await EnterAsync();
                     result=await Execute(request,Hex(SHA256.HashData(bytes)));
                     close=Text(request,"action")=="close" && result["status"]!.ToString()=="ok" && Peers.IsEmpty;
                 }
@@ -72,19 +73,38 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
         }
     }
 
+    private static bool IsEditorAction(string action) => action.StartsWith("ui.",StringComparison.Ordinal) ||
+        action.StartsWith("validation.",StringComparison.Ordinal) && action != "validation.run" ||
+        action is "graph.layout" or "graph.comment.list" or "graph.comment.create" or "graph.comment.update" or
+            "graph.comment.delete" or "graph.undo" or "graph.redo" or "graph.save" or "graph.export";
+
+    private static bool ChangesCanvas(string action) => action is "graph.layout" or "graph.comment.create" or
+        "graph.comment.update" or "graph.comment.delete" or "graph.undo" or "graph.redo" or "graph.save";
+
     private async Task<JsonObject> Execute(JsonObject req,string fingerprint)
     {
         string action=Text(req,"action");
         string rev=CurrentRevision();
         if(action=="info") return Ok(new{instance,levelPath,accountDirectory=level.AccountDirectory,port,pid=Environment.ProcessId,
-            connections=Peers.Count,wpfRegistered=EditorLifetime.ConnectedEditor!=null,canvasProtocol=1,backend="r3.20"},instance,rev);
+            connections=Peers.Count,wpfRegistered=EditorLifetime.ConnectedEditor!=null,canvasProtocol=2,backend="r3.21"},instance,rev);
         if(action=="close")
         {
-            if(!Peers.IsEmpty && !EditorLifetime.RequestClose()) return Error("EDITOR_BUSY","编辑器仍在连接，无法请求正常关闭");
+            if(!Peers.IsEmpty)
+            {
+                var editor = EditorLifetime.ConnectedEditor;
+                if (editor == null) return Error("EDITOR_BUSY","当前连接尚未登记编辑器");
+                try { await CanvasRequest(editor.Id,"editor.close",req); }
+                catch (Exception ex) when (ex is IOException or InvalidOperationException)
+                {
+                    if (!EditorLifetime.RequestClose()) return Error("EDITOR_BUSY",ex.Message);
+                }
+            }
             return Ok(new{closing=true},instance,rev);
         }
         string? requestId=req["requestId"]?.GetValue<string>();
-        bool mutation=action is "transaction" or "import" or "export" or "setLogSettings" or "setWatches" or "ui.focus" or "ui.select" or "ui.expand" or "ui.collapse" or "ui.canvas.select";
+        bool mutation=action is "transaction" or "import" or "export" or "setLogSettings" or "setWatches" or
+            "backup.create" or "backup.restore" || IsEditorAction(action) &&
+            action is not ("ui.window" or "ui.selection" or "ui.canvas.get" or "graph.comment.list" or "validation.get");
         if(mutation)
         {
             if(string.IsNullOrEmpty(requestId)) return Error("INVALID_ARGUMENT","Missing requestId");
@@ -94,13 +114,32 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
         if(req["expectedRevision"] is JsonNode expected && !string.Equals(expected.ToString(),rev,StringComparison.OrdinalIgnoreCase))
             return Error("REVISION_CONFLICT","当前修订为 "+rev);
         if(mutation && req["expectedRevision"]==null) return Error("INVALID_ARGUMENT","Missing expectedRevision");
-        if(action is "ui.window" or "ui.focus" or "ui.selection" or "ui.select" or "ui.expand" or "ui.collapse" or "ui.canvas.get" or "ui.canvas.select")
+        if (action is "backup.list" or "backup.get")
+            return Ok(level.BackupCatalog(action=="backup.get" ? Text(req,"id") : null), instance, rev);
+        if (action == "backup.create")
+        {
+            var receipt = Ok(level.Backup(rev, req["label"]?.GetValue<string>() ?? "手动备份"), instance, rev);
+            receipts.Add(requestId!, (fingerprint,receipt));
+            return receipt;
+        }
+        if (action == "validation.run")
+        {
+            byte[] file = ContentValidation.ReadFile(levelPath);
+            if (ContentValidation.Digest(file) != rev) return Error("REVISION_CONFLICT","读取时关卡已变化");
+            var report = ContentValidation.Scan(levelPath,file,rev,Environment.ProcessId);
+            if (CurrentRevision() != rev) return Error("REVISION_CONFLICT","校验期间关卡已变化");
+            return Ok(JsonSerializer.SerializeToNode(report,ContentValidation.Json)!.AsObject(),instance,rev);
+        }
+        if(IsEditorAction(action))
         {
             var editor=EditorLifetime.ConnectedEditor;
             if(editor==null || Peers.IsEmpty) return Error("NO_WPF","当前实例没有已连接的 WPF 窗口");
-            var state=action.StartsWith("ui.canvas.",StringComparison.Ordinal)?
-                await CanvasRequest(editor.Id,action,req):await EditorUi.Execute(editor,action,req["element"]?.GetValue<string>());
-            var reply=Ok(state,instance,rev);
+            var saved = ChangesCanvas(action) ? level.Backup(rev, action) : null;
+            var state=action is "ui.window" or "ui.focus" or "ui.selection" or "ui.select" or "ui.expand" or "ui.collapse"
+                ? await EditorUi.Execute(editor,action,req["element"]?.GetValue<string>())
+                : await CanvasRequest(editor.Id,action,req);
+            var reply=Ok(state,instance,CurrentRevision());
+            if (saved != null) reply["data"]!["backup"]=saved;
             if(mutation) receipts.Add(requestId!, (fingerprint,reply));
             return reply;
         }
@@ -118,7 +157,19 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
         var data=new JsonObject();
         byte[] next;
         PackageChanges? import=null;
-        if(action is "catalog" or "import")
+        if (action == "backup.restore")
+        {
+            bool preview = req["preview"]?.GetValue<bool>() ?? false;
+            data = level.Restore(rev,Text(req,"id"),preview);
+            if (preview)
+            {
+                var receipt = Ok(data, instance, rev);
+                receipts.Add(requestId!, (fingerprint,receipt));
+                return receipt;
+            }
+            next = Convert.FromHexString(Text(data,"candidateRevision"));
+        }
+        else if(action is "catalog" or "import")
         {
             var files=Directory.Exists(directory)?Directory.EnumerateFiles(directory,"*.gia").Order(StringComparer.OrdinalIgnoreCase)
                 .Select(f=>new{name=Path.GetFileName(f),sha256=HashFile(f),size=new FileInfo(f).Length}).ToArray():[];
@@ -137,6 +188,7 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
             else path=Path.Combine(directory,files.First(f=>f.sha256==hash).name);
             var package=AssetLibrary.ReadPackage(path,Convert.FromHexString(hash));
             var map=new Dictionary<ImportedAssetKey,ulong>();
+            data["backup"]=level.Backup(rev,"MCP 资产导入前");
             var imported=level.ImportPackage(before.Revision,package,map);
             import=imported;
             next=imported.Revision;
@@ -166,6 +218,7 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
                 return Error("REVISION_CONFLICT","日志设置已变化");
             var settings=action=="setWatches"?WatchSettings(before.Packets,level.LogSettings(),req):
                 Convert.FromBase64String(Text(req,"requestBase64"));
+            data["backup"]=level.Backup(rev,"MCP 日志设置前");
             level.SetLogSettings(settings);
             data["settingsRevision"]=Hex(SHA256.HashData(level.LogSettings()));
             next=before.Revision;
@@ -180,6 +233,7 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
             var changes=req["changes"]?.AsArray()??throw new InvalidDataException("Missing changes");
             bool preview=req["preview"]?.GetValue<bool>()??false;
             var results=new JsonArray();
+            if (!preview) data["backup"]=level.Backup(rev,"MCP 事务前");
             next=level.Commit(before.Revision,root=>level.ApplyMcpChanges(root,changes,results),preview);
             data["results"]=results;
             if(preview)
@@ -213,6 +267,7 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
                         .SelectMany(g=>Proto.Records(g,3)).SelectMany(d=>Proto.Records(d,20)).Select(w=>Wire.One(w,1)).ToList();
                 }
                 if(action=="export") packets.Add((1020,new AssetLibrary(directory).Refresh()));
+                if(action=="backup.restore") packets.Add((3003,level.LogSettings()));
                 if(action is "setLogSettings" or "setWatches") packets.Add((3003,level.LogSettings()));
                 bool delivered=true;
                 foreach(var peer in Peers.Values)
@@ -260,20 +315,21 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
     }
     private static async Task<JsonObject> CanvasRequest(int pid,string action,JsonObject request)
     {
-        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(90));
         using var pipe=new NamedPipeClientStream(".",$"OfflineCanvas-{pid}",PipeDirection.InOut,PipeOptions.Asynchronous);
         try
         {
             await pipe.ConnectAsync(3000,timeout.Token);
-            byte[] body=JsonSerializer.SerializeToUtf8Bytes(new {Action=action=="ui.canvas.get"?"get":"set",
-                Canvas=request["canvas"],Nodes=request["nodeIds"]});
+            string command=action switch { "ui.canvas.get"=>"get", "ui.canvas.select"=>"set", _=>action };
+            byte[] body=JsonSerializer.SerializeToUtf8Bytes(new {Action=command,
+                Canvas=request["canvas"],Nodes=request["nodeIds"],Arguments=request});
             byte[] header=new byte[4];
             BinaryPrimitives.WriteInt32LittleEndian(header,body.Length);
             await pipe.WriteAsync(header,timeout.Token);
             await pipe.WriteAsync(body,timeout.Token);
             await pipe.ReadExactlyAsync(header,timeout.Token);
             int length=BinaryPrimitives.ReadInt32LittleEndian(header);
-            if(length<=0 || length>16777216) throw new InvalidDataException("画布回执大小异常");
+            if(length<=0 || length>67108864) throw new InvalidDataException("画布回执大小异常");
             byte[] response=new byte[length];
             await pipe.ReadExactlyAsync(response,timeout.Token);
             var reply=JsonNode.Parse(response)!.AsObject();

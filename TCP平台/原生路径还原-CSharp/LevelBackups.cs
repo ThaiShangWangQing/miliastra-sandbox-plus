@@ -18,7 +18,7 @@ internal sealed class LevelBackups(string file)
             throw new IOException("备份目录指向其他位置，无法维护。");
     }
 
-    private IEnumerable<(string Path,DateTimeOffset Saved)> Files()
+    internal IEnumerable<(string Path,DateTimeOffset Saved)> Files()
     {
         if(!Directory.Exists(directory))yield break;
         CheckDirectory();

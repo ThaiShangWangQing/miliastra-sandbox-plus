@@ -26,10 +26,10 @@ if ($LASTEXITCODE) { throw 'MCP 依赖安装失败' }
 $sdk = Resolve-BeyondDotnetSdk -Preferred $Dotnet
 if (!$sdk) { throw '需要 .NET 10 SDK 或更高版本才能构建离线宿主与画布组件（https://dotnet.microsoft.com/download）。' }
 $project = Join-Path (Split-Path $PSScriptRoot -Parent) '原生路径还原-CSharp'
-& $sdk build (Join-Path $project 'NativeSession.csproj') -c Release -o (Join-Path $project 'bin/r3.20') --nologo
+& $sdk build (Join-Path $project 'NativeSession.csproj') -c Release -o (Join-Path $project 'bin/r3.21') --nologo
 if ($LASTEXITCODE) { throw '离线宿主构建失败' }
 $canvas = Join-Path (Split-Path $PSScriptRoot -Parent) 'WpfCanvas'
-& $sdk build (Join-Path $canvas 'WpfCanvas.csproj') -c Release -o (Join-Path $canvas 'bin/r1.10.1') --nologo
+& $sdk build (Join-Path $canvas 'WpfCanvas.csproj') -c Release -o (Join-Path $canvas 'bin/r1.11.0') --nologo
 if ($LASTEXITCODE) { throw 'WPF 画布组件构建失败' }
 Write-Host "MCP command: $interpreter"
 Write-Host "MCP args: -X utf8 $(Join-Path $PSScriptRoot 'server.py')"

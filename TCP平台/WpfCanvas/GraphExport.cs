@@ -192,18 +192,28 @@ internal static class GraphExport
     private static ProcessStartInfo Helper()
     {
         var root=Environment.GetEnvironmentVariable("BEYOND_OFFLINE_ROOT")??Directory.GetParent(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar))!.FullName;
-        var start=new ProcessStartInfo(Path.Combine(root,"运行环境","Python","python.exe")){UseShellExecute=false,CreateNoWindow=true,
+        var python=Environment.GetEnvironmentVariable("BEYOND_OFFLINE_PYTHON");
+        var start=new ProcessStartInfo(string.IsNullOrWhiteSpace(python)?Path.Combine(root,"运行环境","Python","python.exe"):python){UseShellExecute=false,CreateNoWindow=true,
             RedirectStandardError=true,StandardErrorEncoding=System.Text.Encoding.UTF8};
         foreach(var arg in new[]{"-I","-B","-X","utf8",Path.Combine(root,"TCP平台","MCP","graph_export.py")})start.ArgumentList.Add(arg);
         return start;
     }
-    private static async Task<object> Open(object graph)
+    internal static async Task<object> Open(object graph)
     {
         var t=graph.GetType().Assembly.GetType(EditorProfile.Get("windowManager"),true)!;
         var manager=t.GetMethod(EditorProfile.Get("windowInstance"),BindingFlags.Public|BindingFlags.Static)!.Invoke(null,null);
         var method=graph.GetType().FullName==EditorProfile.Get("compoundModel")?"openCompound":"openGraph";
-        t.GetMethod(EditorProfile.Get(method),Any)!.Invoke(manager,[graph,Name(graph),true,null]);
-        return await FindCanvas(c=>ReferenceEquals(EditorProfile.Graph(c),graph) ||
+        var tab=t.GetMethod(EditorProfile.Get(method),Any)!.Invoke(manager,[graph,Name(graph),true,null]);
+        // A compound tab edits a clone. Match the source definition retained by the
+        // native tab instead of treating that working clone as a different document.
+        object? tabCanvas=null;
+        if(method=="openCompound" && tab!=null)
+        {
+            var content=tab.GetType().GetMethod(EditorProfile.Get("tabContent"),Any)!.Invoke(tab,null);
+            if(content!=null && ReferenceEquals(content.GetType().GetMethod(EditorProfile.Get("sourceCompound"),Any)?.Invoke(content,null),graph))
+                tabCanvas=Property(content,"vmGraph");
+        }
+        return await FindCanvas(c=>ReferenceEquals(c,tabCanvas) || ReferenceEquals(EditorProfile.Graph(c),graph) ||
             ReferenceEquals(c.GetType().GetField(EditorProfile.Get("compoundGraphField"),Any)?.GetValue(c),graph));
     }
     private static async Task<object> FindCanvas(Func<object,bool> matches)
@@ -234,7 +244,8 @@ internal static class GraphExport
         var write=rt.GetMethod("WriteTo")!;write.Invoke(record,[Activator.CreateInstance(write.GetParameters()[0].ParameterType,[bytes])]);
         return bytes;
     }
-    internal static async Task Write(object graph,object? canvas,string destination)
+    internal static Task Write(object graph,object? canvas,string destination) => WriteFile(graph,canvas,destination,true);
+    internal static async Task WriteFile(object graph,object? canvas,string destination,bool overwrite)
     {
         var path=Path.GetFullPath(destination);string ext=Path.GetExtension(path).ToLowerInvariant();
         if(ext is not (".json" or ".gia" or ".png") || path.EndsWith(".gil.comments.json",StringComparison.OrdinalIgnoreCase))
@@ -257,7 +268,7 @@ internal static class GraphExport
                 await proc.StandardInput.BaseStream.WriteAsync(bytes);proc.StandardInput.Close();await proc.WaitForExitAsync();
                 if(proc.ExitCode!=0)throw new InvalidDataException(await error);
             }
-            File.Move(temp,path,true);EditorEvents.Log("export","Completed",path);
+            File.Move(temp,path,overwrite);EditorEvents.Log("export","Completed",path);
         }finally{if(File.Exists(temp))File.Delete(temp);}
     }
 }

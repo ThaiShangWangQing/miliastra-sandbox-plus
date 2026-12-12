@@ -1,6 +1,6 @@
 {
-  "contractVersion": "1.7.0",
-  "backendBaseline": "NativeSession r3.20 / WPF CN 7.2.0.49085326",
+  "contractVersion": "1.8.0",
+  "backendBaseline": "NativeSession r3.21 / WPF CN 7.2.0.49085326",
   "supportedProtocolDesign": [
     "2025-11-25",
     "2026-07-28"
@@ -478,7 +478,7 @@
       },
       {
         "name": "editor_operations",
-        "description": "枚举操作及实际支持状态，按领域或原生服务过滤。",
+        "description": "枚举操作和当前窗口可用性。可按 folder、backup、signal、compound、graph、validation、ui 等领域过滤。",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -710,7 +710,7 @@
       },
       {
         "name": "editor_invoke",
-        "description": "调用发现目录中的业务操作。写入时提交修订号和幂等请求标识。 写入前必须先把当前关卡原件复制到同目录的 TCP平台备份（文件名含时间戳与用途），自动备份不能替代；无法确认备份完成时不得写入。",
+        "description": "执行单项操作，包括文件夹、备份、还原、信号、复合图、画布和内容校验。写入时提交修订号和幂等请求标识。 修改关卡前先用 backup.create 显式备份，确认备份成功后再写入。",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -835,7 +835,7 @@
       },
       {
         "name": "editor_transaction",
-        "description": "按顺序原子提交关卡操作或预演，返回新编号及变更集合。 写入前必须先把当前关卡原件复制到同目录的 TCP平台备份（文件名含时间戳与用途），自动备份不能替代；无法确认备份完成时不得写入。",
+        "description": "顺序执行 transactional=true 的关卡操作，支持预演和原子提交，返回新编号及变更集合。 修改关卡前先用 backup.create 显式备份，确认备份成功后再写入。",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1560,7 +1560,7 @@
       },
       {
         "name": "editor_graph_edit",
-        "description": "在同一事务中编辑节点、连线、常量、布局、变量和图属性。 写入前必须先把当前关卡原件复制到同目录的 TCP平台备份（文件名含时间戳与用途），自动备份不能替代；无法确认备份完成时不得写入。",
+        "description": "在同一事务中编辑节点、连线、常量、坐标、变量和图属性。画布整理和注释请单独用 editor_invoke。 修改关卡前先用 backup.create 显式备份，确认备份成功后再写入。",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1593,6 +1593,10 @@
                 "id"
               ],
               "additionalProperties": false
+            },
+            "preview": {
+              "type": "boolean",
+              "default": false
             },
             "edits": {
               "type": "array",
@@ -1722,7 +1726,7 @@
       },
       {
         "name": "editor_asset_import",
-        "description": "以目录修订和稳定资产引用发起一次 DoImport，返回新增及复用资源。 写入前必须先把当前关卡原件复制到同目录的 TCP平台备份（文件名含时间戳与用途），自动备份不能替代；无法确认备份完成时不得写入。",
+        "description": "以目录修订和稳定资产引用发起一次 DoImport，返回新增及复用资源。 修改关卡前先用 backup.create 显式备份，确认备份成功后再写入。",
         "inputSchema": {
           "type": "object",
           "properties": {

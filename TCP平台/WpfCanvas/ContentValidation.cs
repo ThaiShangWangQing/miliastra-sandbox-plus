@@ -92,26 +92,40 @@ internal static class ContentValidation
     {
         try
         {
-            if (!Panes.TryGetValue(window, out var pane))
-            {
-                // Template_MainWindowBody places windowContent at z=0 and native dialogs at z=2.
-                var content = GraphPicture.Children<ContentControl>(window).FirstOrDefault(c =>
-                    c.GetBindingExpression(ContentControl.ContentProperty)?.ParentBinding.Path?.Path == "windowContent");
-                if (content == null || VisualTreeHelper.GetParent(content) is not Grid host)
-                    throw new InvalidOperationException("无法定位当前版本编辑器的 windowContent 容器");
-                pane = new ContentValidationPane(window, content);
-                Panel.SetZIndex(pane, 1);
-                host.Children.Add(pane);
-                Panes.Add(window, pane);
-                window.Closed += (_, _) => pane.ClosePane();
-            }
-            pane.OpenPane();
+            Pane(window).OpenPane();
         }
         catch (Exception ex)
         {
             EditorEvents.Log("validation", "OpenError", ex.GetBaseException().Message);
             MessageBox.Show(window, ex.GetBaseException().Message, "内容校验");
         }
+    }
+
+    internal static Window MainWindow() => Application.Current.Windows.Cast<Window>()
+        .FirstOrDefault(w => GraphPicture.Children<Menu>(w).Any(IsHeader))
+        ?? throw new InvalidOperationException("尚未找到编辑器的顶部菜单");
+
+    internal static ContentValidationPane Pane(Window window)
+    {
+        if (!Panes.TryGetValue(window, out var pane))
+        {
+            // Template_MainWindowBody places windowContent at z=0 and native dialogs at z=2.
+            var content = GraphPicture.Children<ContentControl>(window).FirstOrDefault(c =>
+                c.GetBindingExpression(ContentControl.ContentProperty)?.ParentBinding.Path?.Path == "windowContent");
+            if (content == null || VisualTreeHelper.GetParent(content) is not Grid host)
+                throw new InvalidOperationException("无法定位当前版本编辑器的 windowContent 容器");
+            pane = new ContentValidationPane(window, content);
+            Panel.SetZIndex(pane, 1);
+            host.Children.Add(pane);
+            Panes.Add(window, pane);
+            window.Closed += (_, _) => pane.ClosePane();
+        }
+        return pane;
+    }
+
+    internal static void Hide(Window window)
+    {
+        if (Panes.TryGetValue(window, out var pane) && pane.IsVisible) pane.ClosePane();
     }
 }
 
@@ -134,6 +148,8 @@ internal sealed class ContentValidationPane : Grid
     private CancellationTokenSource? scan;
     private FileSystemWatcher? watcher;
     private long generation;
+    private Task? currentCheck;
+    private bool hasResults;
 
     private sealed record Receipt(string Source, Guid RequestId, int ProcessId, DateTimeOffset CheckedAt);
     private sealed record Report(JsonElement LevelId, string? LevelName, JsonElement Revision, List<ValidationRow> Results,
@@ -227,15 +243,37 @@ internal sealed class ContentValidationPane : Grid
     {
         Visibility = Visibility.Visible;
         Focus();
-        _ = RefreshAsync();
+        currentCheck = RefreshAsync();
     }
 
     internal void ClosePane()
     {
         CancelScan();
+        hasResults = false;
         Visibility = Visibility.Collapsed;
         rows.Clear();
         resultList.Children.Clear();
+    }
+
+    internal async Task<object> ResultsAsync(bool refresh, string? filter, int offset, int limit, CancellationToken token)
+    {
+        if (filter is not (null or "" or "playtest" or "risk") || offset < 0 || limit <= 0)
+            throw new ArgumentException("校验分组或分页参数无效");
+        if (refresh) OpenPane();
+        if (currentCheck == null || !IsVisible) throw new InvalidOperationException("请先打开内容校验");
+        var requested = currentCheck;
+        await requested.WaitAsync(token);
+        if (!hasResults || currentCheck != requested || !IsVisible)
+            throw new InvalidOperationException("当前校验结果不可用。" + summary.Text);
+        var items = rows.Where(row => string.IsNullOrEmpty(filter) || row.Category == filter).ToList();
+        return new { level = level.Text, total = items.Count, offset, limit,
+            results = items.Skip(offset).Take(limit).Select(r => new { category = r.Category, status = r.Status,
+                code = r.Code, title = r.Title, detail = r.Detail, resourceId = r.ResourceId,
+                resourceName = r.ResourceName, family = r.Family, nodeId = r.NodeId,
+                jump = string.IsNullOrEmpty(r.Family) || string.IsNullOrEmpty(r.ResourceId) ? null :
+                    string.IsNullOrEmpty(r.NodeId) ? (object)new { family = r.Family, id = r.ResourceId } :
+                    new { family = r.Family, id = r.ResourceId, nodeId = r.NodeId } }).ToArray(),
+            counts = items.GroupBy(row => row.Status).ToDictionary(g => g.Key, g => g.Count()) };
     }
 
     private void CancelScan()
@@ -250,6 +288,7 @@ internal sealed class ContentValidationPane : Grid
     private async Task RefreshAsync()
     {
         CancelScan();
+        hasResults = false;
         var version = generation;
         using var operation = new CancellationTokenSource();
         scan = operation;
@@ -268,6 +307,7 @@ internal sealed class ContentValidationPane : Grid
             var original = Stamp(file);
             void Invalidate() => Dispatcher.BeginInvoke(() => {
                 if (generation != version || !IsVisible) return;
+                hasResults = false;
                 rows = [];
                 scope.Text = DefaultScope;
                 level.ToolTip = file;
@@ -316,6 +356,7 @@ internal sealed class ContentValidationPane : Grid
                 .ThenBy(r => r.Category, StringComparer.Ordinal).ToList();
             if (rows.Count == 0) summary.Text = "本次未返回检查结果。";
             Render();
+            hasResults = true;
             EditorEvents.Log("validation", "ResultsReady", $"rows={rows.Count}; level={level.Text}");
         }
         catch (OperationCanceledException) when (operation.IsCancellationRequested) { }
@@ -351,7 +392,8 @@ internal sealed class ContentValidationPane : Grid
         {
             var root = Environment.GetEnvironmentVariable("BEYOND_OFFLINE_ROOT") ?? throw new IOException("缺少离线沙箱路径");
             var validator = Environment.GetEnvironmentVariable("BEYOND_OFFLINE_VALIDATOR_DLL") ?? throw new IOException("缺少关卡校验器路径");
-            var start = new ProcessStartInfo(Path.Combine(root, "运行环境", "dotnet", "dotnet.exe")) {
+            var dotnet = Environment.GetEnvironmentVariable("BEYOND_OFFLINE_DOTNET");
+            var start = new ProcessStartInfo(string.IsNullOrWhiteSpace(dotnet) ? Path.Combine(root, "运行环境", "dotnet", "dotnet.exe") : dotnet) {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true,
                 RedirectStandardOutput = true, StandardErrorEncoding = Encoding.UTF8, StandardOutputEncoding = Encoding.UTF8 };
             // This dotnet child must not inherit the parent WPF startup hook.

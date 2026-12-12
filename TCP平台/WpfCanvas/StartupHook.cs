@@ -43,7 +43,7 @@ internal static class CanvasSelection
     private const BindingFlags InstancePrivate = BindingFlags.Instance | BindingFlags.NonPublic;
     private sealed class Identity { internal readonly string Id = Guid.NewGuid().ToString("N"); }
     private static readonly ConditionalWeakTable<object,Identity> Tokens = new();
-    private sealed record Request(string Action, string? Canvas, string[]? Nodes);
+    private sealed record Request(string Action, string? Canvas, string[]? Nodes, JsonElement Arguments = default);
 
     internal static async Task Serve()
     {
@@ -52,35 +52,66 @@ internal static class CanvasSelection
             using var pipe = new NamedPipeServerStream($"OfflineCanvas-{Environment.ProcessId}", PipeDirection.InOut, 1,
                 PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             await pipe.WaitForConnectionAsync();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
             try
             {
                 byte[] header = new byte[4];
                 await pipe.ReadExactlyAsync(header, timeout.Token);
                 int size = BinaryPrimitives.ReadInt32LittleEndian(header);
-                if (size is <=0 or >1048576) continue;
+                if (size is <=0 or >67108864) continue;
                 byte[] bytes = new byte[size];
                 await pipe.ReadExactlyAsync(bytes, timeout.Token);
                 object reply;
+                Window? closeTarget = null;
                 try
                 {
                     var request = JsonSerializer.Deserialize<Request>(bytes) ?? throw new InvalidDataException("缺少请求");
                     var app = Application.Current ?? throw new InvalidOperationException("WPF 尚未启动");
-                    reply = await app.Dispatcher.InvokeAsync(() => Execute(app,request),
-                        System.Windows.Threading.DispatcherPriority.Normal, timeout.Token);
+                    if (request.Action == "editor.close" &&
+                        !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LEVEL")))
+                    {
+                        closeTarget = await app.Dispatcher.InvokeAsync(ContentValidation.MainWindow,
+                            System.Windows.Threading.DispatcherPriority.Normal, timeout.Token);
+                        reply = new { closing = true };
+                    }
+                    else if (request.Action is "get" or "set")
+                        reply = await app.Dispatcher.InvokeAsync(() => Execute(app,request),
+                            System.Windows.Threading.DispatcherPriority.Normal, timeout.Token);
+                    else
+                    {
+                        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LEVEL")))
+                            throw new InvalidOperationException("请打开离线沙箱关卡");
+                        reply = await app.Dispatcher.InvokeAsync(
+                            () => EditorCommands.Invoke(request.Action, request.Arguments, timeout.Token),
+                            System.Windows.Threading.DispatcherPriority.Normal, timeout.Token).Task.Unwrap();
+                    }
                 }
                 catch (Exception ex) { reply = new { error = ex.GetBaseException().Message }; }
-                var output = JsonSerializer.SerializeToUtf8Bytes(reply);
+                byte[] output;
+                try
+                {
+                    output = JsonSerializer.SerializeToUtf8Bytes(reply);
+                    if (output.Length > 67108864) throw new InvalidDataException("画布结果超过管道的 64 MiB 上限");
+                }
+                catch (Exception ex) { output = JsonSerializer.SerializeToUtf8Bytes(new { error = ex.GetBaseException().Message }); }
                 BinaryPrimitives.WriteInt32LittleEndian(header,output.Length);
                 await pipe.WriteAsync(header,timeout.Token);
                 await pipe.WriteAsync(output,timeout.Token);
+                if (closeTarget != null)
+                {
+                    // Closing the real editor window preserves its native save prompts.
+                    // Process.CloseMainWindow can otherwise target a floating resource pane.
+                    await pipe.FlushAsync(timeout.Token);
+                    _ = closeTarget.Dispatcher.InvokeAsync(closeTarget.Close,
+                        System.Windows.Threading.DispatcherPriority.Background);
+                }
             }
             catch (Exception ex) when (ex is IOException or OperationCanceledException) { }
         }
     }
 
     // Only visible graph canvases are eligible. Multiple controls can share a DataContext.
-    private static IEnumerable<object> Canvases(DependencyObject visual)
+    internal static IEnumerable<object> Canvases(DependencyObject visual)
     {
         if (visual is UIElement {IsVisible:false}) yield break;
         if (visual is FrameworkElement {DataContext: {} model} && model.GetType().FullName==CanvasType)
@@ -92,6 +123,15 @@ internal static class CanvasSelection
             foreach(var canvas in Canvases(VisualTreeHelper.GetChild(visual,i))) yield return canvas;
     }
 
+    internal static string Token(object canvas)
+    {
+        var graph = EditorProfile.Graph(canvas) ?? throw new InvalidOperationException("画布尚未加载");
+        return Tokens.GetOrCreateValue(canvas).Id + Tokens.GetOrCreateValue(graph).Id;
+    }
+
+    internal static object SelectNode(object canvas, uint nodeId) =>
+        Execute(Application.Current, new Request("set", Token(canvas), [nodeId.ToString()]));
+
     private static object Execute(Application app, Request request)
     {
         var views = app.Windows.Cast<Window>().SelectMany(Canvases).Distinct(ReferenceEqualityComparer.Instance);
@@ -101,7 +141,7 @@ internal static class CanvasSelection
             var type = canvas.GetType();
             var graph = EditorProfile.Graph(canvas);
             if (graph==null) continue;
-            var token = Tokens.GetOrCreateValue(canvas).Id + Tokens.GetOrCreateValue(graph).Id;
+            var token = Token(canvas);
             if (request.Action=="set" && token!=request.Canvas) continue;
             var manager = type.GetField(EditorProfile.Get("selectionField"),InstancePrivate)!.GetValue(canvas)!;
             var nodeList = (IEnumerable)type.GetProperty("vmNodes")!.GetValue(canvas)!;

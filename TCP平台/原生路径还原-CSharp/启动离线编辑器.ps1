@@ -65,7 +65,7 @@ if (Test-Path -LiteralPath $portableDotnet) { $env:DOTNET_ROOT_X64=$portableDotn
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\运行环境\Python\python.exe')) { $env:BEYOND_MCP_DATA=Join-Path $bundle '数据' }
 $LevelFile = (Get-Item -LiteralPath $LevelFile).FullName
 $Editor = (Get-Item -LiteralPath $Editor).FullName
-$serviceExe = (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'bin\r3.20\NativeSession.exe')).FullName
+$serviceExe = (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'bin\r3.21\NativeSession.exe')).FullName
 $match = [regex]::Match($LevelFile,'\\([0-9]+)\\Beyond_Local_Save_Level\\',[Text.RegularExpressions.RegexOptions]::IgnoreCase)
 if ($Uid -and $match.Success -and $Uid -ne $match.Groups[1].Value){throw '指定 UID 与存档所在账号不一致'}
 if (!$Uid) {
@@ -137,7 +137,7 @@ try {
     # A previous test server may have published a different port.
     $key='HKCU:\Software\miHoYo\BeyondAssistEditor'
     New-ItemProperty -LiteralPath $key -Name 'port_h2088097884' -Value $Port -PropertyType DWord -Force | Out-Null
-    $canvas = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..\WpfCanvas\bin\r1.10.1\OfflineCanvas.dll')).FullName
+    $canvas = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..\WpfCanvas\bin\r1.11.0\OfflineCanvas.dll')).FullName
     $start=[Diagnostics.ProcessStartInfo]::new()
     $start.FileName=$Editor
     $start.WorkingDirectory=Split-Path -Parent $Editor
@@ -149,6 +149,9 @@ try {
     $start.EnvironmentVariables['BEYOND_OFFLINE_HOST_PORT']=$Port.ToString()
     $start.EnvironmentVariables['BEYOND_OFFLINE_VALIDATOR_DLL']=[IO.Path]::ChangeExtension($serviceExe,'.dll')
     $start.EnvironmentVariables['BEYOND_OFFLINE_ROOT']=$bundle
+    $start.EnvironmentVariables['BEYOND_OFFLINE_DOTNET']=Resolve-BeyondDotnet
+    $helperPython=Resolve-BeyondPython
+    if ($helperPython) { $start.EnvironmentVariables['BEYOND_OFFLINE_PYTHON']=$helperPython }
     $start.EnvironmentVariables['BEYOND_OFFLINE_LOGS']=$LogDirectory
     [Diagnostics.Process]::Start($start).Dispose()
     $deadline = (Get-Date).AddSeconds(45)
