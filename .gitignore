@@ -6,7 +6,6 @@ __pycache__/
 *.dll
 *.pdb
 *.exe
-
 # Local runtime, editor, logs and generated data
 编辑器/
 运行环境/
@@ -19,22 +18,27 @@ __pycache__/
 TCP平台/版本备份/
 TCP平台/本体原生代码-7.2/
 TCP平台/读写验证-r3/
-
-# Extracted game catalogs
+编辑器-部署中/
+编辑器-待更新-*
+# Extracted game catalogs（默认不发布，见下方随仓库例外）
 *.pb
 *.tsv
 EntityCatalog.tsv
-
 # Local media cache and temporary files
 media/
 *.tmp
 *.log
-
 # Secrets
 .env
 *.secret
 *.pfx
-
 # OS
 .DS_Store
 Thumbs.db
+
+# 随仓库发布的运行数据：新设备部署后无需再手工准备（游戏导出内容，随本项目分发）
+!TCP平台/原生路径还原-CSharp/BaseCatalog.pb
+!TCP平台/原生路径还原-CSharp/OfficialObjects.pb
+!TCP平台/原生路径还原-CSharp/EntityCatalog.tsv
+!TCP平台/原生路径还原-CSharp/LuaCompiler/BeyondLuaSyntax.dll
+!数据/编辑器补充/node_defs.json

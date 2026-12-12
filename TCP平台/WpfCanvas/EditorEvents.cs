@@ -49,6 +49,7 @@ internal static class EditorEvents
             timer.Tick+=(_,_)=>RegisterEvents();
             timer.Start();
             CommentEditor.Install();
+            LoadMonitorLayout.Install();
             GraphExport.Install();
             Log("application","Ready",app.GetType().Assembly.FullName);
         });

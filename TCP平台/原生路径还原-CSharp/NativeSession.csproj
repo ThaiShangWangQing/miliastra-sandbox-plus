@@ -8,9 +8,10 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
-    <EmbeddedResource Include="EntityCatalog.tsv" LogicalName="EntityCatalog.tsv" />
-    <EmbeddedResource Include="BaseCatalog.pb" LogicalName="BaseCatalog.pb" />
-    <EmbeddedResource Include="OfficialObjects.pb" LogicalName="OfficialObjects.pb" />
+    <!-- 三个目录数据文件由游戏导出生成，仓库默认不发布；缺失时不阻断构建，运行时相应功能降级。 -->
+    <EmbeddedResource Include="EntityCatalog.tsv" LogicalName="EntityCatalog.tsv" Condition="Exists('EntityCatalog.tsv')" />
+    <EmbeddedResource Include="BaseCatalog.pb" LogicalName="BaseCatalog.pb" Condition="Exists('BaseCatalog.pb')" />
+    <EmbeddedResource Include="OfficialObjects.pb" LogicalName="OfficialObjects.pb" Condition="Exists('OfficialObjects.pb')" />
     <None Update="LuaCompiler/BeyondLuaSyntax.dll" Link="BeyondLuaSyntax.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

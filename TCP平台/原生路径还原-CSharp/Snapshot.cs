@@ -75,7 +75,10 @@ internal static class Snapshot
     private static readonly byte[] BaseCatalog=LoadCatalog();
     private static byte[] LoadCatalog()
     {
-        using var input=typeof(Snapshot).Assembly.GetManifestResourceStream("BaseCatalog.pb")!;
+        // 目录数据（BaseCatalog.pb）属游戏导出产物，仓库默认不随源码发布；缺失时保持空目录，
+        // 让内容校验降级而不是在静态初始化阶段崩溃。
+        using var input=typeof(Snapshot).Assembly.GetManifestResourceStream("BaseCatalog.pb");
+        if (input==null)return [];
         using var buffer=new MemoryStream();
         input.CopyTo(buffer);
         return buffer.ToArray();

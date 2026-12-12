@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$LevelFile,
     [ValidateRange(1,65535)][int]$Port = 14893,
@@ -15,6 +15,8 @@ $bundle = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 if (!(Test-Path -LiteralPath (Join-Path $bundle '编辑器\BeyondEditor.exe'))) {
     $bundle = Join-Path $bundle '离线沙箱'
 }
+# 环境解析：优先随包运行时，其次本机安装的 Python / .NET（见 TCP平台\环境.ps1）。
+. (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'TCP平台\环境.ps1')
 if (!$Editor) { $Editor=Join-Path $bundle '编辑器\BeyondEditor.exe' }
 if ($Example -and ($Uid -or $LevelFile -or $LevelId)) {throw '-Example 需要单独使用'}
 if ($LevelFile -and $LevelId) {throw '请使用关卡路径或关卡编号之一'}
@@ -29,7 +31,9 @@ function Select-IndexRow($rows,$label,$display) {
 }
 if ($Example) { $LevelFile=$sample }
 if (!$LevelFile -or $ListLevels) {
-    $index=& (Join-Path $bundle '运行环境\Python\python.exe') -I -X utf8 -B (Join-Path $PSScriptRoot '..\MCP\level_index.py')
+    $python = Resolve-BeyondPython
+    if (!$python) { throw '未找到 Python 3.10+：请安装 Python，或把随包 运行环境\Python 放到本目录，或用 -LevelFile 直接指定存档。' }
+    $index=& $python -I -X utf8 -B (Join-Path $PSScriptRoot '..\MCP\level_index.py')
     if ($LASTEXITCODE){throw '关卡索引读取失败'}
     $accounts=@(($index|ConvertFrom-Json).accounts | Where-Object { !$Uid -or $_.uid -eq $Uid })
     if ($ListLevels) {
@@ -42,6 +46,7 @@ if (!$LevelFile -or $ListLevels) {
     $usable=@($accounts | Where-Object { $_.levels.Count -gt 0 })
     if (!$usable.Count) {
         if($Uid -or $LevelId){throw '所选账号没有匹配的关卡'}
+        if(!(Test-Path -LiteralPath $sample)){throw '未找到本机真机关卡，也没有随包示例。请先进入一次千星沙箱生成存档，或用 -LevelFile 指定 .gil。'}
         Write-Host '未找到本机真机关卡，打开随包示例。'
         $LevelFile=$sample
     } else {

@@ -15,18 +15,27 @@ PLATFORM=ROOT/"TCP平台"
 CANVAS=PLATFORM/"WpfCanvas/bin/r1.10.1"
 PROFILE=CANVAS/"editor-profile.json"
 
+def dotnet():
+    portable=ROOT/"运行环境/dotnet/dotnet.exe"
+    if portable.exists():return portable
+    found=shutil.which("dotnet")
+    if not found:raise RuntimeError("未找到 dotnet：请安装 .NET 10 SDK，或先运行 部署.ps1 准备运行环境")
+    return Path(found)
+
 def check(source,profile):
     for name in ("BeyondEditor.exe","BeyondEditor.dll","Resource"):
         if not (source/name).exists():raise ValueError("缺少编辑器文件 "+name)
     runtime=ROOT/"运行环境/dotnet"
-    subprocess.run([runtime/"dotnet.exe",CANVAS/"OfflineCanvas.dll","--check-editor",source/"BeyondEditor.dll",profile],
-                   check=True,env=dict(os.environ,DOTNET_ROOT_X64=str(runtime)))
+    env=dict(os.environ)
+    if (runtime/"dotnet.exe").exists():env["DOTNET_ROOT_X64"]=str(runtime)
+    subprocess.run([dotnet(),CANVAS/"OfflineCanvas.dll","--check-editor",source/"BeyondEditor.dll",profile],
+                   check=True,env=env)
 
 def update(source,profile,apply):
     source=source.resolve(strict=True);profile=profile.resolve(strict=True)
     check(source,profile)
     if not apply:return
-    if source==EDITOR or source.is_relative_to(EDITOR) or EDITOR.is_relative_to(source):
+    if EDITOR.exists() and (source==EDITOR or source.is_relative_to(EDITOR) or EDITOR.is_relative_to(source)):
         raise ValueError("更新来源必须与目标编辑器分开")
     powershell=Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
     busy=subprocess.run([powershell,"-NoProfile","-Command",
@@ -45,18 +54,22 @@ def update(source,profile,apply):
     backup=PLATFORM/"版本备份"/("编辑器更新前-"+datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
     backup.mkdir(parents=True)
     manifest=ROOT/"文件清单.json"
+    if not manifest.exists():
+        # 首次部署（尚未运行 部署.ps1）时补一份空清单，随后由本次更新写入实际哈希。
+        manifest.write_text(json.dumps({"version":"deployed","sha256":{}},ensure_ascii=False,indent=1),"utf8")
     shutil.copy2(PROFILE,backup/"editor-profile.json")
     source_profile=PLATFORM/"WpfCanvas/editor-profile.json"
-    shutil.copy2(source_profile,backup/"source-editor-profile.json")
+    if source_profile.exists():shutil.copy2(source_profile,backup/"source-editor-profile.json")
     shutil.copy2(manifest,backup/manifest.name)
     # Never write candidate changes into the installed game directory.
-    EDITOR.rename(backup/"编辑器")
+    had_editor=EDITOR.exists()
+    if had_editor:EDITOR.rename(backup/"编辑器")
     try:
         stage.rename(EDITOR)
         if profile!=PROFILE:shutil.copy2(profile,PROFILE)
         shutil.copy2(PROFILE,source_profile)
         data=json.loads(manifest.read_text("utf8"))
-        sums={k:v for k,v in data["sha256"].items() if not k.startswith("编辑器/")}
+        sums={k:v for k,v in data.get("sha256",{}).items() if not k.startswith("编辑器/")}
         for p in [source_profile,PROFILE,*EDITOR.rglob("*")]:
             if p.is_file():
                 with p.open("rb") as f:sums[p.relative_to(ROOT).as_posix()]=hashlib.file_digest(f,"sha256").hexdigest()
@@ -65,7 +78,7 @@ def update(source,profile,apply):
         temp.write_text(json.dumps(data,ensure_ascii=False,indent=1),"utf8");temp.replace(manifest)
     except BaseException:
         if EDITOR.exists():EDITOR.rename(stage)
-        (backup/"编辑器").rename(EDITOR)
+        if had_editor and (backup/"编辑器").exists():(backup/"编辑器").rename(EDITOR)
         shutil.copy2(backup/"editor-profile.json",PROFILE)
         shutil.copy2(backup/"source-editor-profile.json",source_profile)
         shutil.copy2(backup/manifest.name,manifest)

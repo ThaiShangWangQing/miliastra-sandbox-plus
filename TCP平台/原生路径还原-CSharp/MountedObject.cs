@@ -7,7 +7,9 @@ internal static class MountedObject
 
     private static Dictionary<ulong,byte[]> LoadOfficial()
     {
-        using var input=typeof(MountedObject).Assembly.GetManifestResourceStream("OfficialObjects.pb")!;
+        // 官方对象库来自游戏导出；仓库未附带时返回空表，导入相关功能给出“找不到对象”而不是启动崩溃。
+        using var input=typeof(MountedObject).Assembly.GetManifestResourceStream("OfficialObjects.pb");
+        if(input==null)return [];
         using var data=new MemoryStream(); input.CopyTo(data);
         var result=new Dictionary<ulong,byte[]>();
         foreach(var entry in Proto.Records(data.ToArray(),1))
@@ -24,9 +26,10 @@ internal static class MountedObject
 
     private static Dictionary<ulong, (uint, uint, string)> LoadCatalog()
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("EntityCatalog.tsv")!;
-        using var reader = new StreamReader(stream);
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("EntityCatalog.tsv");
         var result = new Dictionary<ulong, (uint, uint, string)>();
+        if (stream == null) return result;
+        using var reader = new StreamReader(stream);
         while (reader.ReadLine() is { } line)
         {
             var columns = line.Split('\t');
