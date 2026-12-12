@@ -1,120 +1,213 @@
-**Miliastra Sandbox Plus** · 《原神》千星奇域 WPF 节点图编辑器的功能优化版
+# 千星沙箱 Plus
 
-> 非官方项目，与 miHoYo / HoYoverse 无关。本项目不包含游戏客户端、编辑器程序或游戏资源；部署脚本会从你自己的合法安装中复制编辑器，并用游戏自带的 `beyond_pkg_version` 清单校验它。
+**Miliastra Sandbox Plus** 为《原神》千星奇域的 WPF 节点图编辑器增加离线存档读写、画布工具、内容校验和 MCP 接口。
+
+[项目功能](#项目功能) · [一键部署](#一键部署到新设备) · [接入 MCP](#接入-mcp) · [使用说明](使用说明.md) · [反馈与贡献](#反馈与贡献)
+
+> 非官方项目，与 miHoYo / HoYoverse 无关。仓库不包含游戏客户端或完整的编辑器程序。部署脚本从本机游戏安装目录复制编辑器，并用游戏提供的 `beyond_pkg_version` 清单校验副本。随仓库提供的辅助数据见[运行数据说明](#随仓库发布的运行数据)。
 
 ## 项目设计用途
 
-1. **离线开发**：脱离原神程序，在离线环境下进行节点图开发。
-2. **在线增强**：在游戏中在线编辑节点图时，提供更舒适的编辑功能。
-3. **Agent 接入**：把 Agent 接入千星沙箱节点图开发。
+- **离线开发**。在 Windows 上打开本地关卡，编辑节点图时无需启动游戏。
+- **编辑器增强**。改善节点图的注释、整理、导出、错误定位和负载报告阅读体验。下文的部署步骤只更新离线副本。
+- **Agent 接入**。让支持 MCP 的开发工具查询关卡资源、协助编辑节点图、预演修改并核对保存结果。
+
+## 项目功能
+
+### 注释优化
+
+节点注释和自由注释均支持多行显示。拖动边框可以调整尺寸，编辑时可以改变字体、字号、颜色、高亮和对齐方式，添加粗体、斜体、下划线、删除线、超链接、图片、动图或视频。
+
+![富文本注释编辑器中的字号、文字样式、对齐和媒体工具](docs/screenshots/rich-comments.png)
+
+文字、格式和尺寸修改会进入编辑历史，可分页查看、撤销和重做。关卡保留原生可读的文字，扩展样式、链接和图片数据存放在同目录的 `<关卡编号>.gil.comments.json`。移机关卡时请一并复制该文件，视频还依赖本机媒体文件。
+
+### 节点图整理
+
+点击画布底部的 **整理节点图**，选择 **整理全部节点**，或用 **选择整理范围** 框选局部节点。框选到视图边缘时画布会自动滚动。整理根据连线划分区域，优先安排执行流并保留原有连接，完成后可撤销。
+
+![底部工具栏右侧的整理节点图按钮](docs/screenshots/graph-layout.png)
+
+> 分支密集、跨区连线较多的复杂图仍可能出现绕线或留白不理想的情况。可以分区整理后手动微调，欢迎提交能够复现问题的示例。
+
+### 节点图导出与另存为
+
+在资源管理器中右键点击节点图，选择 **导出为其他文件**，可导出完整画布 PNG、节点图数据 JSON 或原生资产 GIA。PNG 覆盖整张画布。选择 **另存为其他节点图** 可在关卡内创建一份可继续编辑的副本。
+
+| 编辑历史与撤销 | 节点图右键菜单 |
+| :---: | :---: |
+| <img src="docs/screenshots/edit-history.png" width="330" alt="编辑历史分页显示文字、颜色和字号的修改"> | <img src="docs/screenshots/graph-menu.png" width="250" alt="导出为其他文件、复制节点图 ID 和另存为其他节点图"> |
+
+### 内容校验优化
+
+在顶部菜单打开 **内容校验**，按 **试玩校验** 或 **风险检查** 筛选，逐页查看当前关卡的结果。
+
+![内容校验在编辑器顶部菜单中的位置](docs/screenshots/validation-menu.png)
+
+编辑器会将同类问题分组。涉及连线时，结果会尽可能列出图名、节点 ID、引脚和连接方向。单击 **跳转** 可以打开对应节点图，有节点定位信息时还能直接选中问题节点。
+
+![风险检查按图列出问题连线的两端、引脚说明和跳转按钮](docs/screenshots/validation-results.png)
+
+离线检查使用已保存的关卡和可取得的 WPF 图模型。需要游戏运行状态、实际上传包或服务器回执的项目会标为 **未能核验**。本地结果不能代替正式试玩和在线判定。
+
+### 负载检测
+
+选择已有的负载报告和玩家，再点击异常时刻，可以对照前后五秒的负载变化、现场截图和对象明细。曲线、指标卡片和详情表会随窗口尺寸调整。离线编辑器可查看历史采样，新的运行数据仍需在游戏中采集。
+
+![负载检测窗口展示异常时刻、趋势图、现场截图及对象负载占比](docs/screenshots/load-monitor.png)
+
+### MCP 接口
+
+Codex、Claude Code、VS Code 等客户端可用 stdio 或 Streamable HTTP 接入同一关卡。当前版本为 **MCP 1.8.0 / NativeSession r3.21 / WPF 扩展 r1.11.0**，已与国服 `7.2.0.49085326` 编辑器联调。
+
+服务提供 **23 个工具、5 个资源模板和 109 项可发现操作**，其中 48 项支持事务。工具是客户端直接调用的入口，例如 `editor_invoke`。操作是通过这些入口执行的具体任务，例如 `folder.search`。按会话查询 `editor_operations` 可查看哪些操作当前可用。
+
+| 任务 | 常用工具或操作 |
+| --- | --- |
+| 会话和资源 | `editor_sessions`、`editor_open`、`editor_attach`、`editor_close` 管理会话。用 `editor_resources`、`editor_resource_get` 和 `editor_references` 查看文档和引用 |
+| 文件夹和节点图 | `folder.tree`、`folder.search`、`folder.contents` 查询目录。可创建、改名、移动、递归复制和删除目录，也可用 `graph.duplicate`、`graph.move`、`script.move` 管理资源 |
+| 编辑节点图 | `editor_graph_get` 读取图、节点坐标、引脚和连线。`editor_graph_edit` 编辑节点、变量和连接。`graph.properties.get`、`graph.properties.set` 处理图名与适用的过滤器间隔 |
+| 信号和复合节点 | `signal.*` 管理信号、参数、角色节点和引用。`compound.*` 可将选区封装为服务端复合节点，编辑虚拟引脚、换绑实现图和查询调用方 |
+| WPF 窗口和画布 | `ui.open`、`ui.locate`、`ui.canvas.select` 打开资源、定位和多选节点。`graph.comment.*`、`graph.layout`、`graph.undo`、`graph.redo` 和 `graph.save` 操作实际画布 |
+| 内容校验 | `validation.run` 在无窗口时检查已保存关卡。连接 WPF 后可用 `validation.open`、`validation.refresh`、`validation.get`、`validation.jump` 和 `validation.close` 操作结果页 |
+| 备份和还原 | `backup.create` 显式备份关卡、注释、日志设置及外部 Lua 文件。`backup.list` 和 `backup.get` 查看备份。`backup.restore` 支持预演，正式还原前会保留当前版本 |
+| 导入与导出 | 用 `editor_asset_import` 导入 GIA，`editor_script_export` 导出脚本。`graph.export` 支持 JSON、GIA 和 PNG，渲染 PNG 需要 WPF 窗口 |
+| 日志与知识库 | `editor_logs`、`editor_reports` 读取日志和负载报告。`debug.watch.*` 配置监听，`debug.trace.read` 读取已有轨迹。`knowledge_search`、`knowledge_read` 和 `knowledge_update` 检索和维护本地知识库 |
+
+结构体类型设计、完整控件布局、整关规则编辑和实际运行节点图仍依赖游戏内相应功能。查看[接入示例](#接入-mcp)、[完整操作说明](TCP平台/MCP/README.md)或[机器可读接口契约](TCP平台/MCP/编辑器接口契约.json)。
 
 ## 一键部署到新设备
 
-前提：该设备已安装《原神》与千星奇域编辑器（`<游戏目录>\BeyondAssets\BeyondAssistEditor`），并装好 .NET 10 SDK；Python 3.10+ 可选（关卡列表与 MCP 需要）。
+适用于 Windows 10/11 x64。请先安装《原神》及千星奇域编辑器（`<游戏目录>\BeyondAssets\BeyondAssistEditor`），并准备 .NET 10 SDK 或更高版本。使用关卡列表或 MCP 时还需要 Python 3.10 或更高版本。
 
 ```powershell
-git clone <本仓库>
+git clone https://github.com/ThaiShangWangQing/miliastra-sandbox-plus.git
 cd miliastra-sandbox-plus
 .\部署.ps1
+.\start.ps1 -ListLevels
 ```
 
-部署脚本按顺序完成：
-
-1. **定位游戏**：`-GameRoot` → 启动器登记（`HKCU\Software\miHoYo\HYP\hk4e_cn\GameInstallPath`）→ 常见安装路径，并要求目录内有 `beyond_pkg_version`。
-2. **读取游戏清单**：`beyond_pkg_version` 逐行记录 `BeyondAssets/BeyondAssistEditor` 下每个文件的 `md5`/`fileSize`，因此它既是“编辑器到底该有哪些文件”，也是“这份编辑器是否是官方版本”的判据。
-3. **校验版本指纹**：清单里 `BeyondEditor.dll` 的 md5 与 `TCP平台/WpfCanvas/editor-profile.json` 的 `editorDllMd5` 比对，不一致直接终止（说明客户端版本与符号绑定不匹配）。
-4. **复制并还原**：按清单复制编辑器；安装目录里若残留旧实验的 `OfflineCanvas.dll`、`CanvasHookRouter.dll` 等清单外文件会被移除（否则编辑器会优先加载它们，跑的是旧扩展）；被替换过的官方文件（如 `hostfxr.dll`，原件被改名成 `hostfxr_real.dll`）会按 md5 自动还原。
-5. **节点定义索引**：从仓库自带的 `数据\编辑器补充\node_defs.json` 自动补入（游戏安装目录里没有这个文件），也可用 `-NodeDefs <文件>` 覆盖。
-6. **准备 Python**：随包 `运行环境\Python` → `%LOCALAPPDATA%\BeyondEditorMCP\python-v1` → 系统 `python`；都没有则提示安装（只影响关卡列表与 MCP）。
-7. **构建**：`dotnet build` 产出 `TCP平台/WpfCanvas/bin/r1.11.0/OfflineCanvas.dll` 与 `TCP平台/原生路径还原-CSharp/bin/r3.21/NativeSession.exe`。
-8. **符号自检**：用构建产物执行 `OfflineCanvas.dll --check-editor`，确认该编辑器能被离线扩展加载。
-9. **生成整包清单**：写出 `文件清单.json`（UTF-8 无 BOM），可随时用 `verify_files.py` 复核。
-
-常用参数：
-
-| 参数 | 作用 |
-| --- | --- |
-| `-GameRoot <目录>` / `-EditorSource <目录>` | 手工指定游戏根或编辑器目录 |
-| `-NodeDefs <文件>` | 补入节点定义索引 |
-| `-Catalogs <目录>` | 补入内容校验用的目录数据（见下） |
-| `-SkipEditor` / `-SkipBuild` | 跳过编辑器复制 / 跳过构建（已有产物时） |
-| `-Verify` | 按清单逐个 md5 校验复制结果（较慢） |
-| `-Force` | 强制重建编辑器副本（旧副本备份到 `TCP平台\版本备份`） |
-| `-InstallMcp -Client VSCode` | 另装 MCP 依赖并生成客户端配置 |
-
-部署完成后：
+在列表中找到自己的关卡编号，替换下面示例中的数字。直接运行 `启动编辑器.cmd` 也可以交互选择账号和关卡。
 
 ```powershell
-.\start.ps1 -ListLevels
 .\start.ps1 -LevelId 1073741888
 ```
 
+<details>
+<summary>查看部署步骤和可选参数</summary>
+
+1. 从手动参数、启动器登记或常见安装路径找到包含 `beyond_pkg_version` 的游戏目录。
+2. 读取编辑器文件清单，比对 `BeyondEditor.dll` 的 MD5 和 `TCP平台/WpfCanvas/editor-profile.json` 中的版本指纹。版本不匹配时停止部署。
+3. 在临时副本中移除清单外的旧扩展。若安装目录保留了同版原文件备份，则按 MD5 补齐副本内缺失或有变化的文件。游戏安装目录保持原样。
+4. 补入节点定义索引和目录数据。按随包环境、本机 MCP 虚拟环境和系统 Python 的顺序查找解释器。
+5. 构建 `TCP平台/WpfCanvas/bin/r1.11.0/OfflineCanvas.dll` 和 `TCP平台/原生路径还原-CSharp/bin/r3.21/NativeSession.exe`，运行 `--check-editor` 核对原生符号。
+6. 生成 `文件清单.json`。可用 `python verify_files.py` 复查清单中的文件。
+
+| 参数 | 作用 |
+| --- | --- |
+| `-GameRoot <目录>` 或 `-EditorSource <目录>` | 指定游戏根目录或编辑器目录 |
+| `-NodeDefs <文件>` 或 `-Catalogs <目录>` | 指定节点定义或内容校验数据 |
+| `-SkipEditor` 或 `-SkipBuild` | 已有副本或构建产物时跳过相应步骤 |
+| `-Verify` | 逐个核对复制结果和清单中的 MD5 |
+| `-Force` | 强制重建编辑器副本，旧副本备份到 `TCP平台\版本备份` |
+| `-InstallMcp -Client VSCode` | 安装 MCP 依赖并输出客户端配置 |
+
+</details>
+
+## 接入 MCP
+
+首次部署时加上 `-InstallMcp`。已安装依赖时，只需运行配置生成脚本，选择 `Codex`、`Claude` 或 `VSCode`。把输出加入对应客户端的 MCP 配置。移动项目目录后应重新生成配置。
+
+```powershell
+.\部署.ps1 -InstallMcp -Client Codex
+.\生成MCP配置.ps1 -Client Claude
+.\生成MCP配置.ps1 -Client VSCode
+```
+
+默认使用 stdio。需要 Streamable HTTP 时，在本机启动下列服务，将客户端连接到 `http://127.0.0.1:8765/mcp`。
+
+```powershell
+& '.\TCP平台\MCP\启动MCP.ps1' -Transport http -Port 8765
+```
+
+**第一次调用可以先搜索关卡中的碰撞事件。** 用 `editor_sessions` 获取会话列表，将目标的 `instance` 传给 `editor_attach`。把返回的 `session` 填进下列参数，调用 `editor_invoke`。
+
+```json
+{
+  "session": "<会话编号>",
+  "operation": "folder.search",
+  "arguments": { "query": "碰撞", "pageSize": 20 }
+}
+```
+
+**写入前先调用 `backup.create` 并确认快照 ID。** 用 `editor_describe` 查参数，写入时携带最新的 `expectedRevision` 和唯一的 `requestId`。仅将 `transactional: true` 的操作放入 `editor_transaction`，可先用 `preview: true` 预演。发生修订冲突时先重读目标。
+
+WPF 注释和整理操作默认保留在画布中。传入 `save: true` 或单独调用 `graph.save` 后，检查返回的 `saved` 和 `verifiedLevelSha256`，确认已落盘。
+
 ## 环境要求
 
-* Windows 10/11 x64
-* 已安装《原神》千星奇域编辑器（`BeyondAssistEditor`）
-* **.NET 10 SDK 或更高**（`NativeSession` 目标 `net10.0-windows`，`WpfCanvas` 目标 `net8.0-windows`）
-* Python 3.10+（运行 `level_index.py` 与 MCP 服务；只有编辑器可不开）
+| 组件 | 用途 |
+| --- | --- |
+| Windows 10/11 x64 与已安装的千星奇域编辑器 | 为离线副本提供编辑器程序和界面资源 |
+| .NET 10 SDK 或更高版本 | 构建 `net10.0-windows` 的本地宿主及 `net8.0-windows` 的 WPF 扩展 |
+| Python 3.10 或更高版本 | 关卡索引和 MCP 服务。使用文件哈希复核脚本建议 Python 3.11 或更高版本 |
 
 ## 随仓库发布的运行数据
 
-以下文件属游戏导出内容，但为了让另一台“只装游戏”的机器也能零手工部署，已随仓库发布：
-
 | 文件 | 用途 |
 | --- | --- |
-| `TCP平台/原生路径还原-CSharp/BaseCatalog.pb`、`OfficialObjects.pb`、`EntityCatalog.tsv` | 内容校验、官方对象库（构建时内嵌） |
+| `TCP平台/原生路径还原-CSharp/` 下的 `BaseCatalog.pb`、`OfficialObjects.pb`、`EntityCatalog.tsv` | 内容校验和官方对象库，构建时内嵌 |
 | `TCP平台/原生路径还原-CSharp/LuaCompiler/BeyondLuaSyntax.dll` | 外部 Lua 语法校验 |
 | `数据/编辑器补充/node_defs.json` | 节点定义索引，部署时自动补入 `编辑器/Resource/Json/Beyond/` |
 
-这些文件名在 `.gitignore` 中有显式例外。游戏更新后若节点定义或对象表变化，用 `BuildCatalog.py`（需要 `TextMap`、`ExcelBinOutput` 导出）与 `LuaCompiler/build.py` 重新生成并覆盖；也可用 `-NodeDefs` / `-Catalogs` 指向新版本文件。
+这些文件已在 `.gitignore` 中列为例外。目录数据变更时可通过 [BuildCatalog.py](TCP平台/原生路径还原-CSharp/BuildCatalog.py) 使用 `TextMap` 和 `ExcelBinOutput` 导出数据重建。Lua 语法库的构建方法见 [LuaCompiler/build.py](TCP平台/原生路径还原-CSharp/LuaCompiler/build.py)。部署时也可用 `-NodeDefs` 或 `-Catalogs` 指向新版本文件。
 
 ## 运行架构
 
-```
+```text
 Agent / MCP 客户端
-        │  stdio 或 http
+        │ stdio 或 Streamable HTTP
         ▼
-TCP平台/MCP（Python MCP 服务）
-        │  本地回环 TCP + 命名管道
+TCP平台/MCP（Python 适配器）
+        │ 当前 Windows 用户的命名管道
         ▼
-TCP平台/原生路径还原-CSharp（原生宿主 / 关卡读写）
-        │
+NativeSession（本地 TCP 宿主、关卡读写与备份）
+        │ 回环 TCP 与画布命名管道
         ▼
-千星奇域 WPF 编辑器 + TCP平台/WpfCanvas（离线扩展）
+千星奇域 WPF 编辑器 + OfflineCanvas（离线扩展）
 ```
 
 ## 目录
 
-| 目录 | 说明 |
+| 路径 | 说明 |
 | --- | --- |
-| 部署.ps1 | 新设备一键部署（定位、校验、复制、构建、生成清单） |
-| start.ps1 / 启动编辑器.cmd | 启动入口：选择账号与关卡 |
-| TCP平台/环境.ps1 | Python / .NET 运行时与 SDK 的统一解析 |
-| TCP平台/MCP/ | MCP 服务、编辑器会话、关卡索引、校验工具 |
-| TCP平台/WpfCanvas/ | WPF 离线画布扩展源码（含 editor-profile.json 绑定） |
-| TCP平台/原生路径还原-CSharp/ | 原生宿主、TCP 会话、关卡/资源读写 |
-| 数据/ | MCP 内容索引与内容寻址存储 |
-| 使用说明.md | 完整功能与操作说明 |
+| [部署.ps1](部署.ps1) | 定位、校验、复制和构建 |
+| [start.ps1](start.ps1) / [启动编辑器.cmd](启动编辑器.cmd) | 选择账号与关卡 |
+| [TCP平台/环境.ps1](TCP平台/环境.ps1) | 查找 Python、.NET 运行时与 SDK |
+| [TCP平台/MCP](TCP平台/MCP) | MCP 服务、编辑器会话、关卡索引和验证脚本 |
+| [TCP平台/WpfCanvas](TCP平台/WpfCanvas) | 画布扩展源码与版本绑定 |
+| [TCP平台/原生路径还原-CSharp](TCP平台/原生路径还原-CSharp) | TCP 宿主、关卡和资源读写 |
+| [数据](数据) | 编辑器补充文件、知识索引与 MCP 数据 |
+| [使用说明.md](使用说明.md) | 功能与操作说明 |
 
 ## 编辑器更新
 
-游戏更新后用同一套清单流程切换版本（先只读核对，再 `--apply`）。若新版改变了混淆符号，`--check-editor` 会列出缺失项，需要按新版反编译结果修订 `editor-profile.json` 并用 `--profile` 重验。
+游戏更新后，先只读核对新版编辑器，再加上 `--apply` 更新离线副本。若新版改变了混淆符号，兼容性检查会列出缺失项。此时需要按新版重新核对 `editor-profile.json`，并通过 `--profile` 指定新配置复验。
 
 ```powershell
-& '.\运行环境\Python\python.exe' -I -B -X utf8 '.\update_editor.py' 'D:\Genshin Impact Game\BeyondAssets\BeyondAssistEditor'
-& '.\运行环境\Python\python.exe' -I -B -X utf8 '.\update_editor.py' 'D:\Genshin Impact Game\BeyondAssets\BeyondAssistEditor' --apply
+$editor = 'D:\Genshin Impact Game\BeyondAssets\BeyondAssistEditor'
+python -I -B -X utf8 .\update_editor.py $editor
+python -I -B -X utf8 .\update_editor.py $editor --apply
 ```
 
-## MCP
-
-适配器 1.8.0、宿主 r3.21 和画布扩展 r1.11.0 提供 23 个工具、5 个资源模板和 109 项操作。通过 `editor_operations` 查当前可用项，再用 `editor_invoke` 执行。修改关卡前先调用 `backup.create`。文件夹管理、信号、复合节点、注释、整理、内容校验和还原示例见 [MCP 使用说明](TCP平台/MCP/README.md)。
-
-
-```powershell
-.\生成MCP配置.ps1 -Client VSCode
-& '.\TCP平台\MCP\启动MCP.ps1' -Transport http -Port 8765
-```
+便携版可将上面的 `python` 换成 `& '.\运行环境\Python\python.exe'`。
 
 ## 第三方资料与许可
 
-本项目原创代码采用 MIT License。`TCP平台/MCP开发/` 的规范文档版权归 MCP 原作者；`TCP平台/知识库/Miliastra-toolbox-main/` 来自第三方“千星奇域工具箱”；`LuaCompiler/LICENSE.txt` 为 Lua 5.3.5 的 MIT 许可证。详见 `THIRD_PARTY_NOTICES.md`。
+本项目原创代码采用 [MIT 许可证](LICENSE)。`TCP平台/MCP开发/` 的规范文档版权归 MCP 原作者。`TCP平台/知识库/Miliastra-toolbox-main/` 来自第三方“千星奇域工具箱”。[Lua 5.3.5 许可证](TCP平台/原生路径还原-CSharp/LuaCompiler/LICENSE.txt)及其他说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## 反馈与贡献
+
+本项目于 2026 年 10 月正式立项，12 月中旬完成首版开发。使用时如果遇到 bug 或有功能需求，欢迎通过 [GitHub Issues](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/issues) 或邮箱 [1589253381@qq.com](mailto:1589253381@qq.com) 反馈。
+
+提交问题时，请尽量附上编辑器版本、复现步骤、预期结果和实际表现。欢迎开发者改进现有功能并提交 Pull Request。
