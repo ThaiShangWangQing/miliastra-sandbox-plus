@@ -13,9 +13,7 @@ under their original license.
 ## Lua
 
 `TCP平台/原生路径还原-CSharp/LuaCompiler/LICENSE.txt` is the MIT license for
-Lua 5.3.5. The repository does not include the Lua source archive or the
-prebuilt `BeyondLuaSyntax.dll`; generate them locally from your own Lua source
-if needed.
+Lua 5.3.5. The compiled Lua syntax helper is included under that license.
 
 ## Miliastra Toolbox snapshot
 
@@ -34,15 +32,19 @@ file. The archived HTML, guides and downloaded assets may contain official or
 community documentation; copyright for that content remains with the original
 authors.
 
-## Knowledge index and blobs
+## Knowledge index
 
-`数据/` contains an offline knowledge index and a content-addressed blob store
-used by the MCP server. The text and blobs are derived from publicly available
-documentation; copyright for the original content remains with its authors.
-Blob filenames are SHA-256 identifiers, so blob contents must not be edited in
-place. Nine blobs containing local machine paths were removed before publication.
+The published documentation index remains the property of its respective
+authors. Session blob caches, user levels, logs and local backups are omitted.
 
-## Game assets
+## Runtime and editor data
 
-No game client, editor binaries, `assets.bin`, level files, extracted catalogs
-or other game assets are included in this repository.
+The Windows bundle contains .NET and Python with the license files in
+运行环境/dotnet and 运行环境/Python. Dependency license notices are retained in
+the respective dist-info directories. These components are subject to their
+own terms. The MIT license of the project applies to its original code.
+
+The node-definition index and embedded catalog data come from the supported
+editor version. They remain the property of their respective owners.
+The game client and WPF editor program are not distributed. The local setup
+step reads a compatible installation and verifies the editor files.

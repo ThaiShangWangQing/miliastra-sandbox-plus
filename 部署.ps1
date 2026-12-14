@@ -48,6 +48,9 @@ function Get-EditorManifest([string]$Root) {
         try { $row = $line | ConvertFrom-Json } catch { continue }
         if (!$row -or !$row.remoteName -or !$row.remoteName.StartsWith($EDITOR_PREFIX)) { continue }
         $relative = $row.remoteName.Substring($EDITOR_PREFIX.Length).Replace('/', '\')
+        if (!$relative -or [IO.Path]::IsPathRooted($relative) -or $relative.Contains(':') -or ($relative.Split('\') -contains '..')) {
+            Fail '游戏清单含有无效相对路径。'
+        }
         if ($manifest.Md5.ContainsKey($relative)) { continue }
         [void]$manifest.Files.Add($relative)
         $manifest.Md5[$relative] = ([string]$row.md5).ToLowerInvariant()
@@ -95,6 +98,16 @@ function Find-GameRoot {
     return $null
 }
 
+function Get-BeyondDeploymentHash {
+    param([string]$LiteralPath, [ValidateSet('SHA256','MD5')][string]$Algorithm)
+    $hasher = if ($Algorithm -eq 'MD5') { [System.Security.Cryptography.MD5]::Create() } else { [System.Security.Cryptography.SHA256]::Create() }
+    try {
+        $stream = [System.IO.File]::OpenRead($LiteralPath)
+        try { $digest = $hasher.ComputeHash($stream) } finally { $stream.Dispose() }
+        [pscustomobject]@{ Hash = [BitConverter]::ToString($digest).Replace('-', '') }
+    } finally { $hasher.Dispose() }
+}
+
 function Test-EditorTrees([string]$Dir, $Manifest) {
     <# 只核对 md5 与文件是否齐全，返回 @{ Missing = n; Mismatch = @() }。#>
     $missing = 0
@@ -105,7 +118,7 @@ function Test-EditorTrees([string]$Dir, $Manifest) {
         if (!(Test-Path -LiteralPath $path)) { $missing++; if (!$firstMissing) { $firstMissing=$relative }; continue }
         $expected = $Manifest.Md5[$relative]
         if ($expected) {
-            $actual = (Get-FileHash -LiteralPath $path -Algorithm MD5).Hash.ToLowerInvariant()
+            $actual = (Get-BeyondDeploymentHash -LiteralPath $path -Algorithm MD5).Hash.ToLowerInvariant()
             if ($actual -ne $expected) { [void]$mismatch.Add($relative) }
         }
     }
@@ -115,10 +128,10 @@ function Test-EditorTrees([string]$Dir, $Manifest) {
 function Copy-Editor([string]$Source, $Manifest) {
     <# 复制到临时目录，校验 BeyondEditor.dll 与清单一致后再切换，保留旧副本可回滚。#>
     $stage = Join-Path $ROOT '编辑器-部署中'
-    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    if (Test-Path -LiteralPath $stage) { $stage += '-' + [Guid]::NewGuid().ToString('N') }
     Write-Step ('复制编辑器 ' + $Source)
     $arguments = @($Source, $stage, '/E', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP',
-        '/XF', '*.orig', '*.before-hook', '*.orig.current', '/XD', 'Log', '_旧宿主备份_*')
+        '/XJ', '/XF', '*.orig', '*.before-hook', '*.orig.current', '/XD', 'Log', '_旧宿主备份_*')
     & robocopy @arguments | Out-Null
     $code = $LASTEXITCODE
     if ($code -ge 8) { Fail ("robocopy 复制失败，退出码 $code") }
@@ -145,7 +158,7 @@ function Copy-Editor([string]$Source, $Manifest) {
         $expected = $Manifest.Md5[$relative]
         if (!$expected) { continue }
         if ((Test-Path -LiteralPath $target -PathType Leaf) -and
-            (Get-FileHash -LiteralPath $target -Algorithm MD5).Hash.ToLowerInvariant() -eq $expected) { continue }
+            (Get-BeyondDeploymentHash -LiteralPath $target -Algorithm MD5).Hash.ToLowerInvariant() -eq $expected) { continue }
         $parent = Split-Path $relative -Parent
         $sourceDirectory = if ($parent) { Join-Path $EditorSource $parent } else { $EditorSource }
         $name = Split-Path $target -Leaf
@@ -163,7 +176,7 @@ function Copy-Editor([string]$Source, $Manifest) {
         }
         foreach ($candidate in $candidates) {
             if (!(Test-Path -LiteralPath $candidate)) { continue }
-            if ((Get-FileHash -LiteralPath $candidate -Algorithm MD5).Hash.ToLowerInvariant() -ne $expected) { continue }
+            if ((Get-BeyondDeploymentHash -LiteralPath $candidate -Algorithm MD5).Hash.ToLowerInvariant() -ne $expected) { continue }
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
             Copy-Item -LiteralPath $candidate -Destination $target -Force
             $restored = $true
@@ -178,7 +191,7 @@ function Copy-Editor([string]$Source, $Manifest) {
     }
     $expected = $Manifest.Md5['BeyondEditor.dll']
     if ($expected) {
-        $actual = (Get-FileHash -LiteralPath (Join-Path $stage 'BeyondEditor.dll') -Algorithm MD5).Hash.ToLowerInvariant()
+        $actual = (Get-BeyondDeploymentHash -LiteralPath (Join-Path $stage 'BeyondEditor.dll') -Algorithm MD5).Hash.ToLowerInvariant()
         if ($actual -ne $expected) { Fail ('复制后的 BeyondEditor.dll 与游戏清单 md5 不一致（' + $actual + ' ≠ ' + $expected + '）') }
         Write-Ok ('BeyondEditor.dll md5 ' + $actual + ' 与游戏清单一致')
     }
@@ -287,7 +300,7 @@ function New-FileManifest([string]$Label) {
     }
     foreach ($file in $files) {
         $relative = $file.FullName.Substring($ROOT.Length + 1) -replace '\\', '/'
-        $entries[$relative] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $entries[$relative] = (Get-BeyondDeploymentHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     }
     if (!$Label) {
         if (Test-Path -LiteralPath $MANIFEST_FILE) {
@@ -310,10 +323,20 @@ try {
     Write-Ok ('绑定版本：' + $profileData.testedVersion)
 
     # 1. .NET 与 Python
-    $sdk = Resolve-BeyondDotnetSdk -Preferred $Dotnet
-    if (!$sdk) { Fail '需要 .NET 10 SDK 或更高版本（NativeSession 目标 net10.0-windows），请安装后重试：https://dotnet.microsoft.com/download' }
-    Write-Ok ('构建用 dotnet：' + $sdk + '（SDK ' + (Get-BeyondDotnetSdkMajor $sdk) + '）')
+    if ($SkipBuild) {
+        foreach ($file in @((Join-Path $HOST_OUT 'NativeSession.exe'), (Join-Path $HOST_OUT 'NativeSession.dll'),
+                (Join-Path $CANVAS_OUT 'OfflineCanvas.dll'), (Join-Path $CANVAS_OUT 'editor-profile.json'))) {
+            if (!(Test-Path -LiteralPath $file -PathType Leaf)) {
+                Fail ('缺少预编译文件 ' + $file + '。请从 Releases 下载 Windows x64 发行包，或用 SDK 从源码构建。')
+            }
+        }
+    } else {
+        $sdk = Resolve-BeyondDotnetSdk -Preferred $Dotnet
+        if (!$sdk) { Fail '需要 .NET 10 SDK 或更高版本（NativeSession 目标 net10.0-windows），请安装后重试：https://dotnet.microsoft.com/download' }
+        Write-Ok ('构建用 dotnet：' + $sdk + '（SDK ' + (Get-BeyondDotnetSdkMajor $sdk) + '）')
+    }
     $runtime = Resolve-BeyondDotnet -Preferred $Dotnet
+    if ($SkipBuild -and !$runtime) { Fail '未找到发行包中的 .NET 运行环境。请完整解压 ZIP。' }
     $py = Resolve-BeyondPython -Preferred $Python
     if ($py) { Write-Ok ('Python：' + $py) } else { Write-Note '未找到 Python 3.10+：关卡索引与 MCP 不可用（可安装 Python 后重跑，或用 -Python 指定解释器）' }
 
@@ -340,12 +363,16 @@ try {
     $deployed = Join-Path $EDITOR_DIR 'BeyondEditor.exe'
     $already = $false
     if (!$Force -and (Test-Path -LiteralPath (Join-Path $EDITOR_DIR 'BeyondEditor.dll'))) {
-        $current = (Get-FileHash -LiteralPath (Join-Path $EDITOR_DIR 'BeyondEditor.dll') -Algorithm MD5).Hash.ToLowerInvariant()
+        $current = (Get-BeyondDeploymentHash -LiteralPath (Join-Path $EDITOR_DIR 'BeyondEditor.dll') -Algorithm MD5).Hash.ToLowerInvariant()
         if ($current -eq $fingerprint) { $already = $true }
     }
     if ($SkipEditor) {
         if (!(Test-Path -LiteralPath $deployed)) { Fail '-SkipEditor 需要已存在 编辑器\BeyondEditor.exe' }
         Write-Ok '按要求跳过编辑器复制'
+    } elseif ($already -and $Verify) {
+        $existing = Test-EditorTrees $EDITOR_DIR $manifest
+        if ($existing.Missing -or $existing.Mismatch.Count) { Fail '原有副本与当前清单不一致。请在新目录中解压并重新部署。' }
+        Write-Ok '现有编辑器已通过清单复核。'
     } elseif ($already) {
         Write-Ok '编辑器已部署且与游戏清单一致，跳过复制（-Force 可强制重建）'
     } else {
@@ -383,7 +410,11 @@ try {
     }
 
     # 7. 整包清单
-    New-FileManifest $Version
+    if ($SkipBuild -and (Test-Path -LiteralPath (Join-Path $ROOT 'release.json')) -and (Test-Path -LiteralPath $MANIFEST_FILE)) {
+        Write-Ok '保留发行版原始文件清单。'
+    } else {
+        New-FileManifest $Version
+    }
 
     Write-Host ''
     Write-Host '=== 部署完成 ===' -ForegroundColor Green
