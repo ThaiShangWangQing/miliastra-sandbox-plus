@@ -62,7 +62,7 @@ internal static partial class GraphLayout
                 toolbar.GetType().FullName!=EditorProfile.Get("graphToolbar") ||
                 VisualTreeHelper.GetParent(group) is not StackPanel panel ||
                 panel.Children.OfType<Button>().Any(b=>b.Name=="OfflineArrangeGraph"))return;
-            var glyph=new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/OfflineCanvas;component/Icons/Arrange.png"));
+            var glyph=new System.Windows.Media.Imaging.BitmapImage(new Uri($"pack://application:,,,/{typeof(GraphLayout).Assembly.GetName().Name};component/Icons/Arrange.png"));
             // The supplied bitmap has a transparent margin. Size its painted area
             // using the same 24-DIP glyph box as the native GrpSave Path.
             var ink=new System.Windows.Media.Imaging.CroppedBitmap(glyph,new Int32Rect(4,3,28,27));

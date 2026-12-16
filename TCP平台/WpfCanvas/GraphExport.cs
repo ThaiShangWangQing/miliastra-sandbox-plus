@@ -96,10 +96,11 @@ internal static class GraphExport
             var items=new List<object>();bool replaced=false;
             foreach(var obj in originals){
                 var label=Property(obj,"text") as string??(obj as MenuItem)?.Header?.ToString()??"";
-                if(label.Contains("导出",StringComparison.Ordinal)){if(!replaced)items.Add(export);replaced=true;}
+                if(!OnlineSession.Enabled && label.Contains("导出",StringComparison.Ordinal)){if(!replaced)items.Add(export);replaced=true;}
                 else items.Add(obj);
             }
-            if(!replaced)items.Add(export);items.Add(save);
+            if(!replaced)items.Add(export);
+            if(!OnlineSession.Enabled || graph.GetType().FullName==EditorProfile.Get("graphModel"))items.Add(save);
             if(source==null){menu.Items.Clear();foreach(var item in items)menu.Items.Add(item);}
             else menu.SetCurrentValue(ItemsControl.ItemsSourceProperty,items);
             EditorEvents.Log("export","ContextMenu","graph / 导出为其他文件 / 另存为其他节点图");
@@ -129,6 +130,16 @@ internal static class GraphExport
     private static async Task Duplicate(object graph)
     {
         if(graph.GetType().FullName!=EditorProfile.Get("graphModel"))throw new InvalidOperationException("原生另存为只支持普通节点图");
+        if(OnlineSession.Enabled){
+            // The original callback creates the document via the running game's own editor service.
+            var canvas=await Open(graph);
+            var toolbar=Property(canvas,"vmToolBar")??throw new InvalidOperationException("未找到原生工具栏");
+            Bind(toolbar,canvas);
+            if(Property(toolbar,"vmBtnSaveAs") is not {} button || !Originals.TryGetValue(button,out var original))
+                throw new InvalidOperationException("当前画布未提供原生另存为命令");
+            original.Action();
+            return;
+        }
         var bytes=Serialize(graph,null);
         var args=Environment.GetCommandLineArgs();var pid=args[Array.IndexOf(args,"-sourcepid")+1];
         async Task<string> Request(string operation,params string[] more){
@@ -195,6 +206,7 @@ internal static class GraphExport
         var python=Environment.GetEnvironmentVariable("BEYOND_OFFLINE_PYTHON");
         var start=new ProcessStartInfo(string.IsNullOrWhiteSpace(python)?Path.Combine(root,"运行环境","Python","python.exe"):python){UseShellExecute=false,CreateNoWindow=true,
             RedirectStandardError=true,StandardErrorEncoding=System.Text.Encoding.UTF8};
+        start.Environment.Remove("DOTNET_STARTUP_HOOKS");
         foreach(var arg in new[]{"-I","-B","-X","utf8",Path.Combine(root,"TCP平台","MCP","graph_export.py")})start.ArgumentList.Add(arg);
         return start;
     }
@@ -229,7 +241,8 @@ internal static class GraphExport
     private static async Task Choose(object graph,object? canvas)
     {
         string name=string.Concat(Name(graph).Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c));
-        var dialog=new SaveFileDialog{FileName=name,Filter="完整画布 (*.png)|*.png|节点图数据 (*.json)|*.json|原生资产 (*.gia)|*.gia",
+        var dialog=new SaveFileDialog{FileName=name,Filter="完整画布 (*.png)|*.png|节点图数据 (*.json)|*.json"+
+            (OnlineSession.Enabled && OnlineSession.LevelPath==null ? "" : "|原生资产 (*.gia)|*.gia"),
             AddExtension=true,OverwritePrompt=true};
         if(dialog.ShowDialog()!=true)return;
         if(Path.GetExtension(dialog.FileName).Equals(".png",StringComparison.OrdinalIgnoreCase))canvas??=await Open(graph);
@@ -262,8 +275,9 @@ internal static class GraphExport
                 var definition=compound?graph:canvas?.GetType().GetField(EditorProfile.Get("compoundGraphField"),Any)?.GetValue(canvas);
                 var bytes=Serialize(implementation!,definition);
                 var start=Helper();start.RedirectStandardInput=true;
-                foreach(var arg in new[]{ext[1..],
-                    Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LEVEL")!,temp,Path.GetFileName(path)})start.ArgumentList.Add(arg);
+                var source=OnlineSession.LevelPath;
+                if(ext==".gia" && source==null)throw new InvalidOperationException("当前没有匹配的本地关卡。请使用游戏原生导出。");
+                foreach(var arg in new[]{ext[1..],source??"-",temp,Path.GetFileName(path)})start.ArgumentList.Add(arg);
                 using var proc=Process.Start(start)!;var error=proc.StandardError.ReadToEndAsync();
                 await proc.StandardInput.BaseStream.WriteAsync(bytes);proc.StandardInput.Close();await proc.WaitForExitAsync();
                 if(proc.ExitCode!=0)throw new InvalidDataException(await error);

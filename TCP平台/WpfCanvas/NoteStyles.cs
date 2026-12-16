@@ -81,7 +81,8 @@ internal static class NoteStyles
     {
         get
         {
-            var level=Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LEVEL");
+            if(OnlineSession.Enabled)return OnlineSession.Styles();
+            var level=OnlineSession.OfflineFile;
             if(!string.IsNullOrEmpty(level))return level+".comments.json";
             // Online the level is streamed from the game and has no local .gil file. Comment keys
             // already carry the level's graph guid, so one store per account is unambiguous.

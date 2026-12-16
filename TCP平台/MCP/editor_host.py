@@ -49,8 +49,14 @@ def ok(data, **context):
 def pipe_call(instance, action, **arguments):
     if not re.fullmatch(r"[0-9a-f]{32}", instance):
         raise Failure("UNKNOWN_SESSION", "无效会话标识")
-    path = "\\\\.\\pipe\\" + PREFIX + instance
-    request = json.dumps(dict(action=action, **arguments), sort_keys=True, ensure_ascii=False, allow_nan=False).encode("utf8")
+    return request_pipe(PREFIX+instance,dict(action=action, **arguments))
+
+def request_pipe(instance, payload):
+    if not re.fullmatch(r"BeyondOfflineMcp-[0-9a-f]{32}|MiliastraOnline-[0-9]{1,10}",instance):
+        raise Failure("UNKNOWN_SESSION","无效的编辑器管道")
+    path = "\\\\.\\pipe\\" + instance
+    request = json.dumps(payload, sort_keys=True, ensure_ascii=False, allow_nan=False).encode("utf8")
+    if len(request)>67108864:raise Failure("REQUEST_TOO_LARGE","请求超过 64 MiB")
     started = time.monotonic()
     kernel=ctypes.WinDLL("kernel32",use_last_error=True)
     create=kernel.CreateFileW

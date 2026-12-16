@@ -101,13 +101,19 @@ internal static class EditorCommands
         info["saved"] = false;
         try
         {
-            var path = Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LEVEL")!;
+            var path = OnlineSession.LevelPath;
             var definition = compound ? canvas.GetType().GetField(EditorProfile.Get("compoundGraphField"), Instance)!.GetValue(canvas) : null;
             var expected = GraphExport.Serialize(EditorProfile.Graph(canvas)!, definition);
             // A compound tab edits a temporary 21004 clone. The native confirmation
             // routine commits it to the original implementation and sends 1014.f6.
             Call(canvas, EditorProfile.Get(compound ? "saveCompound" : "saveGraph"));
             info["saveRequested"] = true;
+            if (OnlineSession.Enabled)
+            {
+                info["detail"]="已向游戏原生编辑器提交保存请求。请在游戏中保存关卡，确认写入结果。";
+                return info;
+            }
+            if(path==null)throw new IOException("未找到离线存档。");
             if (compound)
             {
                 var implementation = Call(graph, EditorProfile.Get("compoundImplementation"))!;
@@ -183,8 +189,9 @@ internal static class EditorCommands
         if (action == "graph.export")
         {
             var path = Text(args, "destination") ?? "";
-            if (!Path.IsPathFullyQualified(path) || !Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("PNG 导出需要完整目标文件路径");
+            var extension=Path.GetExtension(path).ToLowerInvariant();
+            if (!Path.IsPathFullyQualified(path) || (extension!=".png" && !(OnlineSession.Enabled && extension is ".json" or ".gia")))
+                throw new ArgumentException("请指定完整的导出路径和支持的扩展名。");
             if (File.Exists(path)) throw new IOException("导出目标已存在");
             await GraphExport.WriteFile(graph, canvas, path, overwrite:false);
             await using var image = File.OpenRead(path);

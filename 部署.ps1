@@ -263,6 +263,10 @@ function Invoke-Build([string]$Sdk) {
     Write-Step ('构建 WpfCanvas → ' + $CANVAS_OUT)
     & $Sdk build (Join-Path $CANVAS_DIR 'WpfCanvas.csproj') -c Release -o $CANVAS_OUT --nologo
     if ($LASTEXITCODE -ne 0) { Fail 'WpfCanvas 构建失败' }
+    & $Sdk build (Join-Path $CANVAS_DIR 'WpfCanvas.csproj') -c Release -p:GameEditor=true -o $CANVAS_OUT --nologo
+    if ($LASTEXITCODE -ne 0) { Fail '在线画布扩展构建失败' }
+    & $Sdk build (Join-Path $CANVAS_DIR 'HookRouter\HookRouter.csproj') -c Release -o $CANVAS_OUT --nologo
+    if ($LASTEXITCODE -ne 0) { Fail '在线编辑器入口构建失败' }
     Write-Step ('构建 NativeSession → ' + $HOST_OUT)
     & $Sdk build (Join-Path $HOST_DIR 'NativeSession.csproj') -c Release -o $HOST_OUT --nologo
     if ($LASTEXITCODE -ne 0) { Fail 'NativeSession 构建失败' }
@@ -325,7 +329,8 @@ try {
     # 1. .NET 与 Python
     if ($SkipBuild) {
         foreach ($file in @((Join-Path $HOST_OUT 'NativeSession.exe'), (Join-Path $HOST_OUT 'NativeSession.dll'),
-                (Join-Path $CANVAS_OUT 'OfflineCanvas.dll'), (Join-Path $CANVAS_OUT 'editor-profile.json'))) {
+                (Join-Path $CANVAS_OUT 'OfflineCanvas.dll'), (Join-Path $CANVAS_OUT 'editor-profile.json'),
+                (Join-Path $CANVAS_OUT 'MiliastraGameCanvas73.dll'), (Join-Path $CANVAS_OUT 'MiliastraGameRouter73.dll'))) {
             if (!(Test-Path -LiteralPath $file -PathType Leaf)) {
                 Fail ('缺少预编译文件 ' + $file + '。请从 Releases 下载 Windows x64 发行包，或用 SDK 从源码构建。')
             }
@@ -425,7 +430,7 @@ try {
     } else {
         Write-Host '  关卡列表：需要先安装 Python 3.10+，或直接 .\start.ps1 -LevelFile <存档.gil>'
     }
-    if ((Get-ChildItem -LiteralPath $ROOT -Directory -Filter '示例' -ErrorAction SilentlyContinue).Count -eq 0) {
+    if (@(Get-ChildItem -LiteralPath $ROOT -Directory -Filter '示例' -ErrorAction SilentlyContinue).Count -eq 0) {
         Write-Host '  提示：未随包提供示例关卡，请使用本机已有关卡（未登录过千星沙箱时会没有可选项）。'
     }
     if ($NOTES.Count -gt 0) {

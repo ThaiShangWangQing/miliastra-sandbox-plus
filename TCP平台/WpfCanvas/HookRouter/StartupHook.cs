@@ -3,58 +3,54 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
 
-// 由 DOTNET_STARTUP_HOOKS 加载的路由钩子：只对游戏拉起的 BeyondEditor.exe 生效，
-// 再把真正的画布扩展 OfflineCanvas.dll 载入同一进程。其他 .NET 进程只会执行一次进程名判断。
+// The launcher passes this hook only in its process tree. Never install globally.
+// The editor bootstraps a second instance. Keep the hook in its environment until
+// the WPF Application exists, otherwise only the short-lived launcher receives it.
 public static class StartupHook
 {
     public static void Initialize()
     {
+        string expected = Environment.GetEnvironmentVariable("BEYOND_PLUS_EDITOR") ?? "";
+        if (expected.Length == 0) return;
         try
         {
-            string? exe = null;
-            try { exe = Process.GetCurrentProcess().MainModule?.FileName; } catch { }
-            if (string.IsNullOrEmpty(exe) ||
-                !string.Equals(Path.GetFileName(exe), "BeyondEditor.exe", StringComparison.OrdinalIgnoreCase))
-                return;
-
+            using var current = Process.GetCurrentProcess();
+            string? file = current.MainModule?.FileName;
+            if (!string.Equals(Path.GetFileName(file), "BeyondEditor.exe", StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(file, expected, StringComparison.OrdinalIgnoreCase)) return;
             string[] args = Environment.GetCommandLineArgs();
-            if (!args.Any(a => string.Equals(a, "-sourcepid", StringComparison.OrdinalIgnoreCase)))
-                return;
-
-            string dir = Path.GetDirectoryName(typeof(StartupHook).Assembly.Location) ?? string.Empty;
-            string hook = Path.Combine(dir, "OfflineCanvas.dll");
-            if (!File.Exists(hook)) return;
-
-            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LOGS")))
+            string? Arg(string key)
             {
-                string logs = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "BeyondEditorMCP", "logs");
-                Environment.SetEnvironmentVariable("BEYOND_OFFLINE_LOGS", logs);
+                int i = Array.FindIndex(args, arg => string.Equals(arg, key, StringComparison.OrdinalIgnoreCase));
+                return i >= 0 && i + 1 < args.Length ? args[i+1] : null;
             }
-
-            Assembly assembly = Assembly.LoadFrom(hook);
-            Type? type = assembly.GetType("StartupHook", false);
-            type?.GetMethod("Initialize", BindingFlags.Public | BindingFlags.Static)?.Invoke(null, null);
+            if (!int.TryParse(Arg("-sourcepid"), out int source) || source <= 0 ||
+                !string.Equals(Arg("-sourceapp"),"genshin",StringComparison.OrdinalIgnoreCase)) return;
+            using var owner = Process.GetProcessById(source);
+            if (!string.Equals(owner.MainModule?.FileName, Environment.GetEnvironmentVariable("BEYOND_PLUS_SOURCE"),
+                    StringComparison.OrdinalIgnoreCase) || owner.StartTime > current.StartTime) return;
+            var path = Path.Combine(Path.GetDirectoryName(file)!, "BeyondEditor.dll");
+            using var input = File.OpenRead(path);
+            using var md5 = MD5.Create();
+            string fingerprint = BitConverter.ToString(md5.ComputeHash(input)).Replace("-", "");
+            if (!string.Equals(fingerprint, Environment.GetEnvironmentVariable("BEYOND_PLUS_MD5"),StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("千星沙箱已更新，跳过本版扩展。");
+            var dir = Path.GetDirectoryName(typeof(StartupHook).Assembly.Location)!;
+            var module = Assembly.LoadFrom(Path.Combine(dir, "MiliastraGameCanvas73.dll"));
+            var entry = module.GetType("StartupHook",true)!.GetMethod("Initialize",BindingFlags.Static|BindingFlags.Public)!;
+            Environment.SetEnvironmentVariable("BEYOND_PLUS_MODE","game");
+            entry.Invoke(null,null);
         }
         catch (Exception ex)
         {
-            TryLog(ex);
+            // Always allow the original editor to continue on an incompatible update.
+            try {
+                string? logs = Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LOGS");
+                if (!string.IsNullOrWhiteSpace(logs))
+                    File.AppendAllText(Path.Combine(logs!,"online-startup.log"), DateTime.UtcNow.ToString("O")+" "+ex.GetBaseException().Message+Environment.NewLine);
+            } catch { }
         }
-    }
-
-    private static void TryLog(Exception ex)
-    {
-        try
-        {
-            string logs = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "BeyondEditorMCP", "logs");
-            Directory.CreateDirectory(logs);
-            File.AppendAllText(Path.Combine(logs, "router-error.log"),
-                DateTime.Now.ToString("s") + " " + ex + Environment.NewLine);
-        }
-        catch { }
     }
 }

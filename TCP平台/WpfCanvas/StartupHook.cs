@@ -8,16 +8,18 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
 
-// This application-local extension is started by the offline editor launcher.
+// Both launcher modes share the editor extension. Only offline mode owns the save host.
 public static class StartupHook
 {
+    private static int initialized;
     public static void Initialize()
     {
+        if (Interlocked.Exchange(ref initialized,1)!=0) return;
         if (!string.Equals(Path.GetFileName(Environment.ProcessPath), "BeyondEditor.exe", StringComparison.OrdinalIgnoreCase)
             || !Environment.GetCommandLineArgs().Contains("-sourcepid")) return;
         // Node creation/deserialization and pan constraints both read this setting.
         // Initialize it before the editor can load a graph and echo clipped positions.
-        if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LEVEL"))){
+        if(OnlineSession.Enabled || !string.IsNullOrEmpty(OnlineSession.OfflineFile)){
             var settings=Assembly.Load("BeyondEditor").GetType(EditorProfile.Get("coordinateSettings"),true)!;
             var name=EditorProfile.Get("coordinateExtent");
             var extent=settings.GetField(name,BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic);
@@ -43,13 +45,13 @@ internal static class CanvasSelection
     private const BindingFlags InstancePrivate = BindingFlags.Instance | BindingFlags.NonPublic;
     private sealed class Identity { internal readonly string Id = Guid.NewGuid().ToString("N"); }
     private static readonly ConditionalWeakTable<object,Identity> Tokens = new();
-    private sealed record Request(string Action, string? Canvas, string[]? Nodes, JsonElement Arguments = default);
+    private sealed record Request(string Action, string? Canvas, string[]? Nodes, JsonElement Arguments = default, string? Session = null);
 
     internal static async Task Serve()
     {
         while (true)
         {
-            using var pipe = new NamedPipeServerStream($"OfflineCanvas-{Environment.ProcessId}", PipeDirection.InOut, 1,
+            using var pipe = new NamedPipeServerStream((OnlineSession.Enabled ? "MiliastraOnline-" : "OfflineCanvas-")+Environment.ProcessId, PipeDirection.InOut, 1,
                 PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             await pipe.WaitForConnectionAsync();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
@@ -67,7 +69,23 @@ internal static class CanvasSelection
                 {
                     var request = JsonSerializer.Deserialize<Request>(bytes) ?? throw new InvalidDataException("缺少请求");
                     var app = Application.Current ?? throw new InvalidOperationException("WPF 尚未启动");
-                    if (request.Action == "editor.close" &&
+                    if (OnlineSession.Enabled)
+                    {
+                        reply = await app.Dispatcher.InvokeAsync(async () =>
+                        {
+                            var current = OnlineSession.Read();
+                            if (request.Action == "session.info")
+                                return (object)new { online=true, pid=Environment.ProcessId, session=current?.Token,
+                                    levelId=current?.Level.ToString(), uid=current?.Uid.ToString(),
+                                    savedLevelAvailable=current?.FileName!=null, version=EditorProfile.Get("testedVersion") };
+                            if (current==null || request.Session!=current.Token)
+                                throw new InvalidOperationException("游戏关卡已切换或正在重新连接，请重新读取在线会话。");
+                            if (request.Action is "get" or "set") return Execute(app,request);
+                            if(request.Action=="editor.close")throw new InvalidOperationException("请在游戏中关闭在线编辑器。");
+                            return await EditorCommands.Invoke(request.Action, request.Arguments,timeout.Token);
+                        }, System.Windows.Threading.DispatcherPriority.Normal,timeout.Token).Task.Unwrap();
+                    }
+                    else if (request.Action == "editor.close" &&
                         !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LEVEL")))
                     {
                         closeTarget = await app.Dispatcher.InvokeAsync(ContentValidation.MainWindow,

@@ -31,13 +31,15 @@ def main(args):
     tree(SOURCE/"原生路径还原-CSharp/bin/r3.22",host/"原生路径还原-CSharp/bin/r3.22")
     copy(SOURCE/"WpfCanvas/bin/r1.12.0/OfflineCanvas.dll",host/"WpfCanvas/bin/r1.12.0/OfflineCanvas.dll")
     copy(SOURCE/"WpfCanvas/bin/r1.12.0/editor-profile.json",host/"WpfCanvas/bin/r1.12.0/editor-profile.json")
-    for name in ("OfflineCanvas.runtimeconfig.json","OfflineCanvas.deps.json"):
+    for name in ("OfflineCanvas.runtimeconfig.json","OfflineCanvas.deps.json","MiliastraGameRouter73.dll","MiliastraGameRouter73.deps.json","MiliastraGameCanvas73.dll","MiliastraGameCanvas73.deps.json","MiliastraGameCanvas73.runtimeconfig.json"):
         copy(SOURCE/"WpfCanvas/bin/r1.12.0"/name,host/"WpfCanvas/bin/r1.12.0"/name)
     tree(SOURCE/"原生路径还原-CSharp/LuaCompiler",host/"原生路径还原-CSharp/LuaCompiler")
     tree(SOURCE/"WpfCanvas/Icons",host/"WpfCanvas/Icons")
     copy(SOURCE/"archive.py",host/"archive.py")
     copy(SOURCE/"editor_payload.py",host/"editor_payload.py")
     copy(SOURCE/"环境.ps1",host/"环境.ps1")
+    copy(SOURCE/"在线会话.ps1",host/"在线会话.ps1")
+    tree(SOURCE/"WpfCanvas/HookRouter",host/"WpfCanvas/HookRouter",shutil.ignore_patterns("obj","bin"))
     copy(Path(__file__),host/"打包离线版.py")
     for folder in ("MCP开发",):
         if (SOURCE/folder).is_dir():
@@ -85,7 +87,7 @@ def main(args):
         for f in (kb/index).glob("*.txt"):copy(f,target/index/f.name)
         copy(kb/"active.json",target/"active.json")
     if (SOURCE.parent/"docs").is_dir():tree(SOURCE.parent/"docs",out/"docs")
-    for name in ("首次部署.cmd","发行说明.md","7.3适配说明.md","start.ps1","启动编辑器.cmd","生成MCP配置.ps1","部署.ps1","update_editor.py","verify_files.py",
+    for name in ("启动在线编辑器.cmd","启动在线编辑器.ps1","在线使用说明.md","首次部署.cmd","发行说明.md","7.3适配说明.md","start.ps1","启动编辑器.cmd","生成MCP配置.ps1","部署.ps1","update_editor.py","verify_files.py",
                  "使用说明.md","README.md","LICENSE","THIRD_PARTY_NOTICES.md"):
         if (SOURCE.parent/name).is_file():
             copy(SOURCE.parent/name,out/name)

@@ -10,6 +10,7 @@
     <Nullable>enable</Nullable>
     <NuGetAudit>false</NuGetAudit>
     <AssemblyName>OfflineCanvas</AssemblyName>
+    <AssemblyName Condition="'$(GameEditor)' == 'true'">MiliastraGameCanvas73</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="HookRouter\**" />

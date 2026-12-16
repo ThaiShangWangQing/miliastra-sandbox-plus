@@ -40,7 +40,7 @@ internal static class EditorCompatibility
         CheckType("graphToolbar",["vmBtnSaveAs"],[],[]);
         CheckType("toolbarButton",[],[config["buttonAction"],config["setButtonAction"]],[]);
         CheckType("graphListRow",[],[],[config["rowGraphField"]]);
-        CheckType("graphCodec",[],[config["serializeGraph"]],[]);
+        CheckType("graphCodec",[],[config["serializeGraph"],config["onlineInstance"]],[config["onlineEnvelope"]]);
         CheckType("windowManager",[],[config["windowInstance"],config["openGraph"],config["openCompound"]],[]);
         CheckType("menuModel",["text"],[config["appendMenu"]],[]);
         CheckType("historyType",[],[config["recordProperty"]],[]);
@@ -48,6 +48,7 @@ internal static class EditorCompatibility
         CheckType("viewTransform",["renderTrans"],[config["setZoom"],config["panBy"]],[config["zoomRange"]]);
         CheckType("nativeForm",[],[config["dialogText"],config["dialogTab"],config["dialogAddText"],config["dialogAddTab"]],[]);
         foreach(var binding in new[]{"saveAsDialog","saveAsFamily","saveAsTab","saveAsCategory","translate",
+            "onlineContext","onlineLevel","onlineUid","onlineLua",
             "nativeCategoryRoot","nativeTabAt","nativeTabFolder","nativeFolderId",
             "validationFamilies","validationRegistry","validationFamilyKey","validationGroup","validationGroupCursor","validationGraphKey","validationWireKey","validationDecodeKey","validationCompoundKey","validationCompoundGraph"}){
             if(!config.TryGetValue(binding,out string? actual)){missing.Add("profile."+binding); continue;}

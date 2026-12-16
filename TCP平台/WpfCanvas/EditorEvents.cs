@@ -19,7 +19,12 @@ internal static class EditorEvents
     {
         while(Application.Current==null) await Task.Delay(100);
         var app=Application.Current;
-        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LEVEL")))
+        if (OnlineSession.Enabled) {
+            // The bootstrap has handed off to the WPF worker. Its helpers should not inherit our router.
+            Environment.SetEnvironmentVariable("DOTNET_STARTUP_HOOKS",Environment.GetEnvironmentVariable("BEYOND_PLUS_PREVIOUS_HOOKS"));
+            Log("application","Online",EditorProfile.Get("testedVersion"));
+        }
+        if (OnlineSession.Enabled || !string.IsNullOrEmpty(OnlineSession.OfflineFile))
             await app.Dispatcher.InvokeAsync(ContentValidation.Install);
         var directory=Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LOGS");
         if(string.IsNullOrEmpty(directory)) return;

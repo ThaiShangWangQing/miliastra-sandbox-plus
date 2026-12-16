@@ -300,7 +300,22 @@ internal sealed class ContentValidationPane : Grid
         Render();
         try
         {
-            var file = Path.GetFullPath(Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LEVEL")
+            var online=OnlineSession.Read();
+            if(OnlineSession.Enabled && online==null)
+                throw new InvalidOperationException("游戏尚未同步关卡，请等待资源树加载完成。");
+            if(online!=null) {
+                level.Text=$"游戏关卡 [{online.Level}]";
+                scope.Text="在线会话。关卡规则以已保存的本地副本为准，当前图由 WPF 检查。请在游戏内确认试玩结果。";
+                if(online.FileName==null){
+                    var live=await ReadGraphs(operation.Token);
+                    if (operation.IsCancellationRequested || scan!=operation)return;
+                    if (OnlineSession.Read()?.Token!=online.Token)throw new InvalidOperationException("关卡已切换，请重新校验。");
+                    scope.Text="仅检查 WPF 中可读取的节点图。未找到与当前账号和关卡匹配的本机存档。";
+                    rows=[new("playtest","unavailable","online.level","本机存档不可用","请在游戏中保存当前关卡后重试。"),..live];
+                    Render();hasResults=true;return;
+                }
+            }
+            var file = Path.GetFullPath(online?.FileName ?? OnlineSession.OfflineFile
                 ?? throw new InvalidOperationException("当前窗口没有关联关卡"));
             level.Text = Path.GetFileName(file);
             level.ToolTip = file;
@@ -337,6 +352,8 @@ internal sealed class ContentValidationPane : Grid
             var graph = ReadGraphs(operation.Token);
             await Task.WhenAll(saved, graph);
             if (operation.IsCancellationRequested || scan != operation) return;
+            if (online!=null && OnlineSession.Read()?.Token!=online.Token)
+                throw new InvalidOperationException("当前游戏关卡已切换，请重新校验。");
             if (Stamp(file) != original) { Invalidate(); return; }
             var data = await saved;
             if (data.Report is {} report)

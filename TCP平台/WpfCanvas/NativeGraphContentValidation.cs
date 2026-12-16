@@ -52,8 +52,10 @@ internal static class NativeGraphContentValidation
         if (dispatcher == null) return [Row("unavailable", "尚未建立编辑器界面。")];
         try
         {
-            var level = Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LEVEL");
-            var manifest = await Task.Run(() => GraphValidationManifest.Load(level, cancellationToken), cancellationToken)
+            var level = OnlineSession.LevelPath;
+            var manifest = await Task.Run(() => OnlineSession.Enabled && level==null
+                ? new Dictionary<(int,uint), GraphValidationManifest.Entry>()
+                : GraphValidationManifest.Load(level, cancellationToken), cancellationToken)
                 .ConfigureAwait(false);
             return await dispatcher.InvokeAsync(() => ScanAsync(manifest, cancellationToken),
                 DispatcherPriority.Background, cancellationToken).Task.Unwrap().ConfigureAwait(false);
@@ -581,7 +583,9 @@ internal static class NativeGraphContentValidation
         }
         if (!families.SetEquals([20000, 20003, 20004, 20005])) output.Add(Row("unavailable", "当前编辑器的风险资源族与当前校验器登记的图族不一致。"));
         bool complete = !output.Any(r => r.Status == "unavailable");
-        if (complete && seen.Count == 0 && detached == 0)
+        if(OnlineSession.Enabled && OnlineSession.LevelPath==null)
+            output.Add(Row("info",$"已检查 WPF 中可读取的 {valid} 张图，命中 {hits} 张。没有同关卡存档用于核对完整性。"));
+        else if (complete && seen.Count == 0 && detached == 0)
             output.Add(Row("info", "当前关卡在四个适用资源族中均没有节点图。"));
         else
             output.Add(Row(complete && hits == 0 ? "passed" : "info",
