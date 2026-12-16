@@ -4,6 +4,8 @@
 
 ## 已安装 v1.12.0，免 SDK 升级
 
+当前升级包兼容 v1.12.0 Windows x64 基础包的初版和文档修订版，也接受这两版的解压目录。已下载基础包的用户可以继续使用原文件。如果旧升级程序提示新版 ZIP 校验失败，请重新下载本页的在线升级包。
+
 1. 下载[在线升级包](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/raw/main/升级包/Miliastra-Plus-Online-1.12.0-CN-7.3.0.49816948-r1.zip)和[校验文件](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/raw/main/升级包/Miliastra-Plus-Online-1.12.0-CN-7.3.0.49816948-r1.sha256)。准备 [v1.12.0 原始 Windows x64 ZIP](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/download/v1.12.0/Miliastra-Sandbox-Plus-v1.12.0-WPF-CN-7.3.0.49816948-win-x64.zip) 或从它解压的原版目录。GitHub 的 Source code 不含运行环境。
 2. 保存并关闭编辑器。用 `Get-FileHash -Algorithm SHA256` 核对升级包和同名校验文件。若 Windows 阻止下载的脚本，在确认来源和摘要后到 ZIP 属性中解除锁定，再完整解压升级包。
 3. 双击解压后的 **升级在线版.cmd**。程序会在附近寻找原版 ZIP，未找到时输入原版 ZIP 或解压目录的路径。也可把输入路径作为 `-Base` 参数传入。升级程序只复制原版清单列出的文件，在旁边创建 **Miliastra-Sandbox-Plus-v1.12.0-Online**。它不覆盖旧目录，不迁移私人日志、缓存、备份、关卡和自定义改动。
@@ -55,6 +57,6 @@
 
 打开关卡后，主菜单应出现“内容校验”。进入节点图，底部工具栏应显示整理按钮。选择有内容的校验项，验证分页和跳转。再检查 `运行日志\在线` 内最新事件日志的 Online、Ready 和 MenuReady。项目 MCP 可通过 `online_sessions` 读取当前关卡编号。Check 只做静态核验，不能确认服务器业务已启用。
 
-本次对同一关卡分别验证了游戏菜单启动、项目副本连接和游戏菜单重开。三次均由游戏进程提供 TCP 服务，只读验证前后正式存档哈希保持一致。写入、撤销、富文本和导出使用隔离副本验证。不会自动启用官方聊天、云端助手或线上试玩功能。
+本次对同一关卡分别验证了游戏菜单启动、项目副本连接和游戏菜单重开。三次均由游戏进程提供 TCP 服务，只读验证前后正式存档哈希保持一致。写入、撤销、富文本和导出使用隔离副本验证。升级不会自动开始试玩。
 
 [在线功能及 MCP 参数](../../在线使用说明.md) · [问题反馈](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/issues)

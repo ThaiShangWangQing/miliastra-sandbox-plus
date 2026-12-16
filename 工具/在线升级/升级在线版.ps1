@@ -11,8 +11,11 @@ Set-StrictMode -Version 2
 $version='7.3.0.49816948'
 $baseName='Miliastra-Sandbox-Plus-v1.12.0'
 $baseZip=$baseName+'-WPF-CN-7.3.0.49816948-win-x64.zip'
-$expectedZip='6b5fcbd2b8b99148e072251e375b3e7e2c6ca2b2a7d0744a6ef579db2e22bcf5'
-$expectedManifest='5e7e6fb9e9799cdbe7037beb6b2d48755333618f1ae3dac0c65afd6caea04d38'
+# Map each published v1.12.0 Windows ZIP to its exact internal manifest.
+$baseManifests=@{
+    '6b5fcbd2b8b99148e072251e375b3e7e2c6ca2b2a7d0744a6ef579db2e22bcf5' = '5e7e6fb9e9799cdbe7037beb6b2d48755333618f1ae3dac0c65afd6caea04d38'
+    'ebd69b3cda19bad9cdc123e441a0a1e584aad4daa9fc00f023747869114d5ac6' = '1e9d355e134fcba2811900559c6998301735d0eb9ffa5450bc0e3f0cb5b9513e'
+}
 $expectedRelease='7665ff4497514608d56aa39688ece682e7feaa211de7c71d65c0afe358b180f4'
 function Read-UpgradeHash([string]$File) {
     $h=[Security.Cryptography.SHA256]::Create()
@@ -73,11 +76,16 @@ for($dir=[IO.Directory]::GetParent($dest);$null -ne $dir;$dir=$dir.Parent) {
     if ([IO.File]::Exists([IO.Path]::Combine($dir.FullName,'beyond_pkg_version'))) {throw '请在游戏安装目录以外选择新路径。'}
 }
 if($item.PSIsContainer){
-    Assert-ReleaseFile (Join-Path $Base '文件清单.json') $expectedManifest
+    $baseList=Join-Path $Base '文件清单.json'
+    if (![IO.File]::Exists($baseList)) {throw '目录中找不到 v1.12.0 发行文件清单。'}
+    $expectedManifest=Read-UpgradeHash $baseList
+    if ($expectedManifest -notin $baseManifests.Values) {throw '目录清单不匹配。请使用 v1.12.0 官方仓库的 Windows x64 发行包。'}
     Assert-ReleaseFile (Join-Path $Base 'release.json') $expectedRelease
 }else{
     Write-Output '正在核对 v1.12.0 ZIP…'
-    Assert-ReleaseFile $Base $expectedZip
+    $zipHash=Read-UpgradeHash $Base
+    if (!$baseManifests.ContainsKey($zipHash)) {throw 'ZIP 校验失败。请使用 v1.12.0 官方仓库的 Windows x64 发行包。'}
+    $expectedManifest=$baseManifests[$zipHash]
 }
 $stage=$dest+'.tmp-'+[guid]::NewGuid().ToString('N').Substring(0,8)
 if(Test-Path -LiteralPath $stage){throw '临时目录冲突，请重试。'}
