@@ -4,7 +4,7 @@
 
 ## 已安装 v1.12.0，免 SDK 升级
 
-当前升级包兼容 v1.12.0 Windows x64 基础包的初版和文档修订版，也接受这两版的解压目录。已下载基础包的用户可以继续使用原文件。如果旧升级程序提示新版 ZIP 校验失败，请重新下载本页的在线升级包。
+当前升级包兼容 v1.12.0 Windows x64 基础包的各次发布文件及其解压目录。已下载基础包的用户可以继续使用原文件。如果旧升级程序提示新版 ZIP 校验失败，请重新下载本页的在线升级包。
 
 1. 下载[在线升级包](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/raw/main/升级包/Miliastra-Plus-Online-1.12.0-CN-7.3.0.49816948-r1.zip)和[校验文件](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/raw/main/升级包/Miliastra-Plus-Online-1.12.0-CN-7.3.0.49816948-r1.sha256)。准备 [v1.12.0 原始 Windows x64 ZIP](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/download/v1.12.0/Miliastra-Sandbox-Plus-v1.12.0-WPF-CN-7.3.0.49816948-win-x64.zip) 或从它解压的原版目录。GitHub 的 Source code 不含运行环境。
 2. 保存并关闭编辑器。用 `Get-FileHash -Algorithm SHA256` 核对升级包和同名校验文件。若 Windows 阻止下载的脚本，在确认来源和摘要后到 ZIP 属性中解除锁定，再完整解压升级包。

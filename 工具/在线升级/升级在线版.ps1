@@ -15,6 +15,7 @@ $baseZip=$baseName+'-WPF-CN-7.3.0.49816948-win-x64.zip'
 $baseManifests=@{
     '6b5fcbd2b8b99148e072251e375b3e7e2c6ca2b2a7d0744a6ef579db2e22bcf5' = '5e7e6fb9e9799cdbe7037beb6b2d48755333618f1ae3dac0c65afd6caea04d38'
     'ebd69b3cda19bad9cdc123e441a0a1e584aad4daa9fc00f023747869114d5ac6' = '1e9d355e134fcba2811900559c6998301735d0eb9ffa5450bc0e3f0cb5b9513e'
+    '3fc17b86c1dd11a2e722caeae8924e0d47cae6709689c90012d2a7f39970f746' = '600eb95711cebaae88263c1272963ec215b09e77eefcc9af528f811a65572e9f'
 }
 $expectedRelease='7665ff4497514608d56aa39688ece682e7feaa211de7c71d65c0afe358b180f4'
 function Read-UpgradeHash([string]$File) {

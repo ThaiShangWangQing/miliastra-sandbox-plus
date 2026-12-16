@@ -1,4 +1,4 @@
-"""MCP for game-owned WPF windows. All actions go to the current user's WPF UI thread."""
+"""Miliastra Sandbox Plus online adapter for the WPF editor."""
 from pathlib import Path
 import argparse
 import asyncio

@@ -6,7 +6,7 @@
 
 ## 在线 WPF 连接
 
-使用 `.\生成MCP配置.ps1 -Online -Client Codex` 生成独立的 `beyond-online-editor` 配置。在线服务有自己的会话和画布工具，不能复用离线事务或备份 ID。参阅[在线使用说明](../../在线使用说明.md)。
+使用 `.\生成MCP配置.ps1 -Online -Client Codex` 生成 `beyond-online-editor` 配置。连接后用 `online_sessions` 获取当前会话标识。参阅[在线使用说明](../../在线使用说明.md)。
 
 ## 备份、预演和还原
 
