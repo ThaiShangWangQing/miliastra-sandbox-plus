@@ -177,7 +177,7 @@ internal sealed class AssetLibrary(string directory)
         var asset=Wire.Join(Wire.Blob(1,key),Wire.Blob(3,Wire.One(script,2)),Wire.UInt(5,69),
             Wire.Blob(35,Wire.Blob(1,script)));
         var stamp=$"{owner}-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}-{level}-\\{Path.GetFileName(path)}";
-        var body=Wire.Join(Wire.Blob(1,asset),Wire.Blob(3,Encoding.UTF8.GetBytes(stamp)),Wire.Blob(5,"7.2.0"u8.ToArray()));
+        var body=Wire.Join(Wire.Blob(1,asset),Wire.Blob(3,Encoding.UTF8.GetBytes(stamp)),Wire.Blob(5,"7.3.0"u8.ToArray()));
         var data=new byte[body.Length+24];
         foreach(var (offset,value) in new[]{(0,data.Length-4),(4,1),(8,806),(12,3),(16,body.Length),(data.Length-4,1657)})
             BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(offset),value);

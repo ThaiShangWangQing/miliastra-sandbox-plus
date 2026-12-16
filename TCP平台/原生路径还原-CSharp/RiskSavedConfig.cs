@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-// Reconstruct only the normal CN 7.2 archive-load inputs. Runtime-only changes are
+// Reconstruct only the verified CN archive-load inputs. Runtime-only changes are
 // reported separately and never inferred from WPF graph state or file timestamps.
 internal sealed class RiskSavedConfig
 {
@@ -44,7 +44,7 @@ internal sealed class RiskSavedConfig
 
     internal static bool Applies(string code) => code is "3" or "4" or "6" or "11";
 
-    // Both dictionaries enumerated by 187212 agree with the 45 registered base
+    // Both dictionaries enumerated in the 7.2 snapshot by 187212 agree with the 45 registered base
     // objects. Only the 32 RoleStatus records pass one of 417208's four type tests.
     private static ulong BuiltInType(ulong id) => id switch
     {
@@ -69,7 +69,7 @@ internal sealed class RiskSavedConfig
         ulong[] ids = owned.Where(p => Rule(Wire.Num(p.Value, 2)) == code).Select(p => p.Key).Order().ToArray();
         int baseline = code == "4" ? 32 : 0;
         if (ids.Length == 0 && baseline == 0)
-            return [new("risk", "info", code, title, "国服 7.2 随包基础资源与本关保存的配置预制体中均无适用对象。")];
+            return [new("risk", "info", code, title, "当前离线基础资源与本关保存的配置预制体中均无适用对象。")];
 
         int pairs = 0;
         foreach (ulong id in ids)
@@ -119,7 +119,7 @@ internal sealed class RiskSavedConfig
         var b = Component(target, 1, 11);
         if (a != null && b != null && type is 1 or 6 or 9 or 10 or 32)
         {
-            // 200096 compares +0x44 first, then +0x40 for the config-prefab /
+            // CN 7.3 slot 738387 compares +0x44 first, then +0x40 for the config-prefab /
             // config-instance owners used here. The separate LPON owner compares a string.
             bool flagA = Wire.Num(a, 2) != 0, flagB = Wire.Num(b, 2) != 0;
             ulong valueA = Wire.Num(a, 3), valueB = Wire.Num(b, 3);
@@ -131,9 +131,19 @@ internal sealed class RiskSavedConfig
         b = Component(target, 35, 45);
         if (a != null && b != null && type == 6)
         {
+            // 7.3 slots 134426 and 246687 map f45.f2/.f3/.f4 to +0x70/+0x6c/+0x58.
+            // 572633 compares in that order after the primary timeline. Do not infer
+            // differences in nested data from protobuf byte order or unknown fields.
             ulong typeA = Wire.Num(a, 2), typeB = Wire.Num(b, 2);
-            if (typeA <= uint.MaxValue && typeB <= uint.MaxValue && typeA != typeB)
+            ulong keyA = Wire.Num(a, 3), keyB = Wire.Num(b, 3);
+            if (typeA > uint.MaxValue || typeB > uint.MaxValue || keyA > uint.MaxValue || keyB > uint.MaxValue)
+                throw new InvalidDataException("技能时间线数值超出 UInt32 范围。");
+            if (typeA != typeB)
                 result.Add($"技能时间线类型原值不同（{typeA} / {typeB}）");
+            else if (keyA != keyB)
+                result.Add($"技能时间线字段 f45.f3 不同（{keyA} / {keyB}）");
+            else if (Proto.Records(a, 4).Any() != Proto.Records(b, 4).Any())
+                result.Add("技能时间线字段 f45.f4 仅在一份配置中存在。");
         }
         return result;
     }

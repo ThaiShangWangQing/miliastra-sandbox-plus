@@ -5,7 +5,7 @@ using System.Text;
 // Index only saved graph identities and node counts. All risk decisions use the live WPF models.
 internal static class GraphValidationManifest
 {
-    internal sealed record Entry(string Name, int Nodes, ReadOnlyMemory<byte> GraphBody);
+    internal sealed record Entry(string Name, int Nodes, ReadOnlyMemory<byte> GraphBody, int Kind);
     private readonly record struct Field(int Tag, int Type, ulong Number, ReadOnlyMemory<byte> Data);
 
     internal static uint CheckCompound(uint family, byte[] draft, byte[] implementation)
@@ -64,7 +64,8 @@ internal static class GraphValidationManifest
             if (family is not (20000 or 20003 or 20004 or 20005)) continue;
             uint id = checked((uint)key.Single(f => f is { Tag: 5, Type: 0 }).Number);
             string name = Encoding.UTF8.GetString(core.SingleOrDefault(f => f is { Tag: 2, Type: 2 }).Data.Span);
-            result.Add((family, id), new(name, core.Count(f => f is { Tag: 3, Type: 2 }), bytes));
+            int kind = checked((int)key.Single(f => f is { Tag: 3, Type: 0 }).Number);
+            result.Add((family, id), new(name, core.Count(f => f is { Tag: 3, Type: 2 }), bytes, kind));
         }
         return result;
     }

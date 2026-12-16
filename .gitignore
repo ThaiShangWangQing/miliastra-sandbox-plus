@@ -42,3 +42,7 @@ Thumbs.db
 !TCP平台/原生路径还原-CSharp/EntityCatalog.tsv
 !TCP平台/原生路径还原-CSharp/LuaCompiler/BeyondLuaSyntax.dll
 !数据/编辑器补充/node_defs.json
+
+# 本机 MCP 会话缓存与知识库生成的运行记录
+/数据/blobs/
+运行日志/

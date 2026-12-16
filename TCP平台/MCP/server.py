@@ -70,7 +70,7 @@ def read_uri(uri):
 async def read_resource(ctx, params):
     return types.ReadResourceResult(contents=[await asyncio.to_thread(read_uri,str(params.uri))])
 
-server=Server("beyond-offline-editor",version="1.8.0",on_list_tools=list_tools,on_call_tool=call_tool,
+server=Server("beyond-offline-editor",version="1.9.0",on_list_tools=list_tools,on_call_tool=call_tool,
               on_list_resources=resources,on_list_resource_templates=templates,on_read_resource=read_resource)
 
 async def stdio():

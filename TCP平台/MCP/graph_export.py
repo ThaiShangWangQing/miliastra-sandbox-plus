@@ -108,7 +108,7 @@ def export(level_file,graph,fmt,file,filename):
     owner=int(acct) if acct.isascii() and acct.isdecimal() else num(level,39)
     lid=num(level,1) or int(level_file.stem)
     stamp=f"{owner}-{int(time.time())}-{lid}-\\{filename}".encode()
-    version=next(iter(values(level,43)),b"7.2.0")
+    version=next(iter(values(level,43)),b"7.3.0")
     body=b"".join(message(1 if key==main else 2,doc) for key,doc in docs.items())+message(3,stamp)+message(5,version)
     file.write_bytes(struct.pack(">5I",len(body)+20,1,806,3,len(body))+body+struct.pack(">I",1657))
 

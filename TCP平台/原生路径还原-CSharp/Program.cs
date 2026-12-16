@@ -147,7 +147,13 @@ async Task Serve(Socket socket)
             {
                 if(Wire.Num(body,5)==1)
                 {
-                    await Send(stream,1025,[]);
+                    // Re-read on each window query so imports and restores update the thresholds.
+                    LoadLimits limits;
+                    try { limits = LoadLimits.Read(ContentValidation.ReadFile(args[0])); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    { limits = new(null, "read-failed"); }
+                    Console.Error.WriteLine($"1025 limits grade={limits.Grade} source={limits.Source}");
+                    await Send(stream,1025,limits.Control());
                     await SendRecords(stream,level.AccountDirectory,"Beyond_Performance_Report",1026);
                 }
             }

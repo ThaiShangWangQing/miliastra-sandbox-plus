@@ -8,7 +8,7 @@ internal static class TrialContentValidation
     internal static List<ValidationRow> Run(byte[] root, string levelPath)
     {
         var rows = new List<ValidationRow>();
-        var sections = Proto.Fields(root).Where(f => f.Body != null && f.Field is 4 or 9 or 10 or 11 or 15 or 25 or 31 or 35 or 50)
+        var sections = Proto.Fields(root).Where(f => f.Body != null && f.Field is 4 or 9 or 10 or 11 or 15 or 25 or 31 or 35 or 50 or 54 or 55)
             .ToLookup(f => f.Field, f => f.Body!);
 
         void Check(string code, string title, Action<List<ValidationRow>> action)
@@ -34,12 +34,14 @@ internal static class TrialContentValidation
         Check("6108", "当前人数设置的分组", batch => TrialModeValidation.PlayerGroups(root, sections, batch));
         Check("6105/6106", "试玩消息大小", batch => TrialRuntimeArchive.CheckSizeBounds(sections, batch));
         Check("6101", "当前启用的局内存档模板用量", batch => TrialChipTemplateValidation.Check(sections, batch));
+        Check("7301/7304", "玩家通知模板与结构", batch => Trial73.Notifications(sections, batch));
+        Check("7302/7303", "镜像存档模板数量与用量", batch => Trial73.Mirrors(sections, batch));
         Check("6102", "多语言未翻译文本", batch => TrialLocalization.Check(sections[35], batch));
         Check("6109", "节点图适用玩法模式", batch => TrialModeValidation.Graphs(root, sections, batch));
         Check("LOCAL-GRAPH-REF", "节点图连线及自定义定义", batch => TrialGraphReferences.Check(sections[10], batch));
         Check("6110", "地图图片资源总量", batch => batch.Add(TrialMapValidation.Check(root)));
         Add(rows, "info", "6104", "可选上传关卡包体积",
-            "普通试玩 UploadTrial 初始化时清零体积检查开关；UploadLevel 才按传入参数设置。共享上传器在开启时对实际 Level 包检查是否严格超过 30 MiB。此次没有可选上传包。");
+            $"7.3 共享上传器的可选检查按 GIL 配置的 1.5 倍计算，上限 {Rules73.UploadMiB} MiB，包长严格大于才报错。本次没有可测的上传包。");
         foreach (var (code, title, reason) in PendingRules)
             Add(rows, "unavailable", code, title, reason);
         return rows;

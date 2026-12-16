@@ -48,8 +48,10 @@ internal static class EditorCompatibility
         CheckType("viewTransform",["renderTrans"],[config["setZoom"],config["panBy"]],[config["zoomRange"]]);
         CheckType("nativeForm",[],[config["dialogText"],config["dialogTab"],config["dialogAddText"],config["dialogAddTab"]],[]);
         foreach(var binding in new[]{"saveAsDialog","saveAsFamily","saveAsTab","saveAsCategory","translate",
-            "nativeCategoryRoot","nativeTabAt","nativeTabFolder","nativeFolderId"}){
-            var parts=config[binding].Split('/');
+            "nativeCategoryRoot","nativeTabAt","nativeTabFolder","nativeFolderId",
+            "validationFamilies","validationRegistry","validationFamilyKey","validationGroup","validationGroupCursor","validationGraphKey","validationWireKey","validationDecodeKey","validationCompoundKey","validationCompoundGraph"}){
+            if(!config.TryGetValue(binding,out string? actual)){missing.Add("profile."+binding); continue;}
+            var parts=actual.Split('/');
             if(parts.Length!=2 || !types.TryGetValue(parts[0].Contains('.')?parts[0]:"."+parts[0],out var h) ||
                 !md.GetTypeDefinition(h).GetFields().Any(f=>md.GetString(md.GetFieldDefinition(f).Name)==parts[1]))
                 missing.Add(config[binding]);
@@ -80,6 +82,9 @@ internal static class EditorCompatibility
                 if (!config.TryGetValue(symbol, out var method)) missing.Add("profile." + symbol);
                 else if (!signatures.Contains((method, arity))) missing.Add($"{name}.{method}/{arity}");
         }
+        Bridge("graphModel", ("graphRiskPredicate",0), ("graphNodes",0), ("graphLinks",0));
+        Bridge("graphCodec", ("loadGraph",2));
+        Bridge("commentData", ("commentPropertyAt",1), ("commentPropertyCount",0), ("newGraphModel",1));
         Bridge("canvas", ("saveGraph", 0), ("saveCompound", 0));
         Bridge("windowManager", ("openGraph", 4), ("openCompound", 4));
         if (config.TryGetValue("openGraphKey", out var keyLookup)) CheckType("windowManager", [], [keyLookup], []);

@@ -69,7 +69,12 @@ internal static class TrialChipTemplateValidation
                             id.ToString(CultureInfo.InvariantCulture), string.IsNullOrWhiteSpace(name) ? null : name));
                     continue;
                 }
-                // 679221 and 130749 both use the low 32 bits (imul/add).
+                if (Proto.Records(structure, 3).Any(m => !KnownMemberType(Wire.Num(m, 502))))
+                {
+                    Result("unavailable", $"模板 {id} 的结构体 {target} 含缺失或超出 7.3 已核对范围的成员类型。", id, name);
+                    return;
+                }
+                // 7.3 slots 460702 and 522776 use the low 32 bits (imul/add).
                 total = unchecked(total + multiplicity * StructureSize(structure));
             }
             totals.Add(total);
@@ -77,36 +82,40 @@ internal static class TrialChipTemplateValidation
         if (active.Count == 1)
         {
             var (id, name, items) = active[0];
-            Result(totals[0] > 10000 ? "error" : "passed", items.Length == 0
+            Result(totals[0] > Rules73.ChipBudget ? "error" : "passed", items.Length == 0
                 ? "已启用的模板无结构成员，原生累加用量为 0。"
-                : $"启用模板 {name}（{id}）有 {items.Length} 项结构成员，按同版配置计算用量 {totals[0]}，上限 10000。", id, name);
+                : $"启用模板 {name}（{id}）有 {items.Length} 项结构成员，按 7.3 结构计量表计算用量 {totals[0]}，上限 {Rules73.ChipBudget}。", id, name);
             return;
         }
         string details = string.Join("、", active.Select((item, i) =>
             $"{(string.IsNullOrWhiteSpace(item.Name) ? item.Id.ToString(CultureInfo.InvariantCulture) : $"{item.Name}（{item.Id}）")}（{totals[i]}）"));
-        bool everyOver = totals.All(n => n > 10000), everyWithin = totals.All(n => n <= 10000);
-        Result(everyOver ? "error" : everyWithin ? "passed" : "unavailable", $"各启用模板及用量：{details}，上限 10000。"
+        bool everyOver = totals.All(n => n > Rules73.ChipBudget), everyWithin = totals.All(n => n <= Rules73.ChipBudget);
+        Result(everyOver ? "error" : everyWithin ? "passed" : "unavailable", $"各启用模板及用量：{details}，上限 {Rules73.ChipBudget}。"
             + (everyOver ? "任一候选作为首个启用模板都超限。" : everyWithin ? "任一候选作为首个启用模板都未超限。"
                : "候选在上限两侧，实际结果取决于运行时模板字典中首个启用对象。"));
     }
 
-    private static uint StructureSize(byte[] structure)
+    internal const uint Int32Cost = 18;
+    // Slots 92780 and 460701 skip 7.3 members whose key is absent from the 18-entry table.
+    // Missing or out-of-build discriminators stay unverified at the archive boundary.
+    internal static bool KnownMemberType(ulong type) => type is >= 1 and <= 31;
+    internal static uint StructureSize(byte[] structure)
     {
         // BeyondChipDataSizeConfig.structBaseSize and the 18 valueTypeConfigList entries
-        // are preserved in the pinned 7.2 editor snapshot. See the portable evidence report.
+        // come from CN 7.3 object SHA-256 7ad1fc472777728ec7faaeb42cc37ac8ee38b6d2302eccd54f574ad8bc81f480.
         uint result = 24;
         foreach (var member in Proto.Records(structure, 3))
         {
-            // 403442 loads f1 first, then overwrites type.+0x20 from the legacy scalar
-            // f502 at +0x1e8/+0x1fe. Keep the latter even if the fields disagree.
+            // 7.3 slot 246976 loads f1, then 737466 overwrites type.+0x20 from
+            // f502 at RVA 0x0CE70365. Keep the latter even if the fields disagree.
             int type = unchecked((int)Wire.Num(member, 502));
             (int size, int unit) = type switch {
-                2 => (14, 0), 3 => (18, 0), 4 => (10, 0), 5 => (13, 0), 6 => (1013, 0),
+                2 => (14, 0), 3 => ((int)Int32Cost, 0), 4 => (10, 0), 5 => (13, 0), 6 => (1013, 0),
                 12 => (26, 0), 17 or 20 or 21 => (15, 0),
                 7 or 22 or 23 or 24 => (10, 6), 8 => (10, 12), 9 => (10, 2), 10 => (10, 5),
                 11 => (11, 1003), 15 => (10, 17), _ => (0, 0)
             };
-            // 241566 skips types absent in the table. For lists, 637385 switches on
+            // 460701 skips types absent in the table. For lists, 328061 switches on
             // the *default value's* type, which can differ from the member's declared type.
             var value = unit == 0 ? null : Proto.Records(member, 3).SingleOrDefault();
             int count = value == null ? 0 : ListLength(value);
@@ -119,8 +128,10 @@ internal static class TrialChipTemplateValidation
     {
         int type = checked((int)Wire.Num(value, 1));
         int tag = type switch { 7 => 17, 8 => 18, 9 => 19, 10 => 20, 11 => 21,
-            13 => 23, 15 => 25, 22 => 32, 23 => 33, 24 => 34, _ => 0 };
+            13 => 23, 15 => 25, 22 => 32, 23 => 33, 24 => 34, 31 => 41, _ => 0 };
         if (tag == 0) return 0;
+        // 246779 selects f41 for type 31. Its 256635 decoder accepts tags 8 and 10 for f1.
+        bool varints = type is 7 or 8 or 9 or 13 or 24 or 31;
         var payload = Proto.Records(value, tag).SingleOrDefault() ?? [];
         int count = 0;
         for (int offset = 0; offset < payload.Length;)
@@ -133,7 +144,7 @@ internal static class TrialChipTemplateValidation
                 Proto.ReadUInt(payload, ref offset);
                 if (field == 1)
                 {
-                    if (type is not (7 or 8 or 9 or 13 or 24)) throw new InvalidDataException("列表元素与声明的类型不符");
+                    if (!varints) throw new InvalidDataException("列表元素与声明的类型不符");
                     count++;
                 }
                 continue;
@@ -144,7 +155,7 @@ internal static class TrialChipTemplateValidation
             int end = offset + length;
             if (field == 1)
             {
-                if (wire == 2 && type is 7 or 8 or 9 or 13 or 24)
+                if (wire == 2 && varints)
                 {
                     while (offset < end) { Proto.ReadUInt(payload, ref offset); count++; }
                     if (offset != end) throw new InvalidDataException("列表元素越界");

@@ -147,6 +147,8 @@ internal static class Snapshot
         Proto.UInt(ctx,4,uid); Proto.Text(ctx,5,"cn_gf01");
         Proto.Text(ctx,10,Path.Combine(level.FullName,"external_lua_file").Replace('\\','/'));
         Proto.Text(ctx,11,Path.Combine(account.FullName,"Beyond_Debug_Log").Replace('\\','/'));
+        Context73.Append(ctx, levelId, uid != 0 && saveRoot?.Parent != null
+            ? Path.Combine(account.FullName, "Beyond_Performance_Report") : null);
         using var envelope = new MemoryStream(); Proto.Blob(envelope,1,ctx.ToArray());
         envelope.Write(BaseCatalog);
         result.Add((1022,envelope.ToArray()));
@@ -224,6 +226,11 @@ internal static class Snapshot
         }
         foreach (var script in Proto.Records(sections.GetValueOrDefault(50,[]),1))
             Get(30).Add(Proto.Number(script,1),30,script);
+        // 7.3 uses the same a6uQSQlrCbf1iThqOC8 record in GIL 55.1 and in
+        // 1017's document 31.1. Preserve the entire record including unknown fields.
+        foreach (var table in fields.Where(f => f.Field == 55 && f.Body != null))
+        foreach (var item in Proto.Records(table.Body!, 1))
+            Get(1,36).Add(Proto.Number(item,1),31,item);
         foreach (var signal in Proto.Records(graphSection,5).DefaultIfEmpty(Array.Empty<byte>())) Get(300,1).Add(0x40000001,24,signal);
         if (groups.Count > 0)
         {

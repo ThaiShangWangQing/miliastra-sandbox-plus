@@ -8,12 +8,6 @@ internal static class NativeGraphContentValidation
 {
     private const string Title = "存在跨逻辑子图的运算流连线";
     private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-    // Profile-driven native names keep this check maintainable across editor versions;
-    // the fallback is the tested CN 7.2 name so an older profile file still works.
-    private static string Profile(string key,string fallback)
-    {
-        try{return EditorProfile.Get(key);}catch(Exception){return fallback;}
-    }
     private sealed record Graph(int Family, uint Id, string Name, object Model);
 
     private static ValidationRow Row(string status, string detail, string id = "", string name = "", int family = 0, string? nodeId = null) =>
@@ -29,12 +23,13 @@ internal static class NativeGraphContentValidation
         {
             var editor = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == "BeyondEditor");
             var binding = new Bindings(editor);
-            var familyList = (IEnumerable)binding.Invoke("djybXBRhppVQ43LR9vnn", "GceRpiaPKcd")!;
+            var familyList = (IEnumerable)binding.Invoke("validationFamilies")!;
             var nativeFamily = familyList.Cast<object?>().FirstOrDefault(f => Convert.ToInt32(f) == family);
             if (nativeFamily == null) { error = $"当前编辑器没有资源族 {family}。"; return false; }
-            var registry = binding.Invoke("BM8lPDRsbhCVh1Ov7ynu", "KGbRsLPhnyy");
+            var registry = binding.Invoke("validationRegistry");
             if (registry == null) { error = "WPF 关卡资源库尚未加载。"; return false; }
-            var graph = binding.Graphs(family, registry, nativeFamily).FirstOrDefault(g => g.Id == id);
+            var graph = binding.ById(family, id, 21001)
+                ?? binding.Graphs(family, registry, nativeFamily).FirstOrDefault(g => g.Id == id);
             if (graph == null) { error = $"当前编辑器没有登记节点图 {id}（资源族 {family}）。"; return false; }
             var managerType = editor.GetType(EditorProfile.Get("windowManager"), true)!;
             var manager = managerType.GetMethod(EditorProfile.Get("windowInstance"), BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);
@@ -74,8 +69,11 @@ internal static class NativeGraphContentValidation
     {
         public readonly Type GraphType = editor.GetType(EditorProfile.Get("graphModel"), true)!;
         private readonly Dictionary<(string, string), Delegate> delegates = new();
-        public object? Invoke(string type, string field, params object?[] args)
+        public object? Invoke(string binding, params object?[] args)
         {
+            var pair = EditorProfile.Get(binding).Split('/');
+            if (pair.Length != 2) throw new InvalidDataException("代理绑定格式不正确：" + binding);
+            var (type, field) = (pair[0], pair[1]);
             if (!delegates.TryGetValue((type, field), out var function))
             {
                 function = editor.GetType(type, true)!.GetField(field, Any)?.GetValue(null) as Delegate
@@ -85,11 +83,22 @@ internal static class NativeGraphContentValidation
             return function.DynamicInvoke(args);
         }
 
+        public Graph? ById(int family, uint id, int kind)
+        {
+            if (kind is not (21001 or 21002)) return null;
+            var g = EditorCommands.LookupGraph(checked((uint)family), id, kind);
+            if (g == null || !GraphType.IsInstanceOfType(g)) return null;
+            var identity = Invoke("validationGraphKey", g);
+            if (Property(Property(identity, "Value"), "id") is not uint actual || actual != id)
+                return null;
+            return new Graph(family, id, Property(Property(g, "name"), "Value") as string ?? "", g);
+        }
+
         public List<Graph> Graphs(int family, object registry, object nativeFamily)
         {
-            var key = Invoke("Ky5j1LRQDnMXusnHM3dJ", "h8xRpoV0Xwf", nativeFamily);
-            var group = Invoke("JXMDdtRjD4bPuQyZ4Ysv", "OBjRO6og4LJ", registry, key);
-            var cursor = (IEnumerator)Invoke("C2ielORjPo8kthPanQJl", "kFdRjwF7inx", group)!;
+            var key = Invoke("validationFamilyKey", nativeFamily);
+            var group = Invoke("validationGroup", registry, key);
+            var cursor = (IEnumerator)Invoke("validationGroupCursor", group)!;
             var graphs = new List<Graph>();
             try
             {
@@ -97,7 +106,7 @@ internal static class NativeGraphContentValidation
                 {
                     var g = cursor.Current;
                     if (!GraphType.IsInstanceOfType(g)) continue;
-                    var identity = Invoke("IKKyQ4RJsX2ExD9O9q9l", "Q0kR19Od6gM", g)!;
+                    var identity = Invoke("validationGraphKey", g)!;
                     if (Property(Property(identity, "Value"), "id") is not uint id)
                         throw new InvalidDataException("当前画布缺少节点图 ID。");
                     var name = Property(Property(g, "name"), "Value") as string ?? "";
@@ -108,26 +117,26 @@ internal static class NativeGraphContentValidation
             return graphs;
         }
 
-        // Mirrors W6DlSWlj3Kg using its factory, key conversion and body reader. Owning the
+        // Mirrors the native graph loader using its factory, key conversion and body reader. Owning the
         // temporary model before populating it lets us recycle partial models on every exit.
         public void WithSavedGraph(GraphValidationManifest.Entry saved, uint id, Action<object> check)
         {
             var codec = editor.GetType(EditorProfile.Get("graphCodec"), true)!;
-            var load = codec.GetMethod("ovTlSGxQgyo", Any)!;
+            var load = codec.GetMethod(EditorProfile.Get("loadGraph"), Any)!;
             var wireType = load.GetParameters()[0].ParameterType;
             var wire = Activator.CreateInstance(wireType, nonPublic: true)!;
             var merge = wireType.GetMethods(Any).Single(m => m.Name == "MergeFrom" &&
                 m.GetParameters() is [{ ParameterType: var t }] && t != wireType && t.GetConstructor([typeof(byte[])]) != null);
             merge.Invoke(wire, [Activator.CreateInstance(merge.GetParameters()[0].ParameterType, [saved.GraphBody.ToArray()])]);
-            var rawKey = Invoke("FmpFsf3CQVgB3tjvC36w", "G7K31mHAfdc", wire);
-            var identity = Invoke("JAMbcMRzkMoHqdZVqrnR", "CgKRzDJnyDs", rawKey)!;
+            var rawKey = Invoke("validationWireKey", wire);
+            var identity = Invoke("validationDecodeKey", rawKey)!;
             if (Property(identity, "id") is not uint graphId || graphId != id)
                 throw new InvalidDataException("保存的节点图 ID 与索引不一致。");
-            var factory = GraphType.BaseType!.GetMethod("OIglQDrEvB2", Any)!.MakeGenericMethod(GraphType);
+            var factory = GraphType.BaseType!.GetMethod(EditorProfile.Get("newGraphModel"), Any)!.MakeGenericMethod(GraphType);
             var model = factory.Invoke(null, [Activator.CreateInstance(factory.GetParameters()[0].ParameterType)])!;
             try
             {
-                var key = Invoke("IKKyQ4RJsX2ExD9O9q9l", "Q0kR19Od6gM", model)!;
+                var key = Invoke("validationGraphKey", model)!;
                 key.GetType().GetProperty("Value", Any)!.SetValue(key, identity);
                 load.Invoke(null, [wire, model]);
                 check(model);
@@ -175,9 +184,9 @@ internal static class NativeGraphContentValidation
         private static IEnumerable<object> Nodes(object graph, out Dictionary<uint, object> byId)
         {
             byId = new Dictionary<uint, object>();
-            var map = graph.GetType().GetMethod(Profile("graphNodes","OsslsoNqV4w"), Any)?.Invoke(graph, null);
+            var map = graph.GetType().GetMethod(EditorProfile.Get("graphNodes"), Any)?.Invoke(graph, null);
             if (map == null) return [];
-            var keys = map.GetType().GetMethod(Profile("graphNodesKeys","XbWlyQhlTpB"), Any)?.Invoke(map, null) as IEnumerable;
+            var keys = map.GetType().GetMethod(EditorProfile.Get("graphNodesKeys"), Any)?.Invoke(map, null) as IEnumerable;
             var index = map.GetType().GetProperties(Any).FirstOrDefault(p => p.Name == "Item" && p.GetIndexParameters().Length == 1);
             if (keys == null || index == null) return [];
             var list = new List<object>();
@@ -194,8 +203,8 @@ internal static class NativeGraphContentValidation
         }
         private static IEnumerable<object> PinViews(object node, bool input)
         {
-            var list = Property(node, input ? Profile("nodeInPins","vmInPinList") : Profile("nodeOutPins","vmOutPinList"));
-            var pins = Items(Property(list, Profile("pinList","pinList"))).ToArray();
+            var list = Property(node, input ? EditorProfile.Get("nodeInPins") : EditorProfile.Get("nodeOutPins"));
+            var pins = Items(Property(list, EditorProfile.Get("pinList"))).ToArray();
             if (pins.Length != 0) return pins;
             // Saved temporary models do not always build the per-direction view lists
             // until a tab is shown. The node itself enumerates all of its pin view models.
@@ -203,19 +212,19 @@ internal static class NativeGraphContentValidation
         }
         private static int PinKind(object pin)
         {
-            var value = Unwrap(Property(pin, Profile("pinType","pinType")));
+            var value = Unwrap(Property(pin, EditorProfile.Get("pinType")));
             return value is IConvertible ? Convert.ToInt32(value) : 0;
         }
-        private static string PinName(object pin) => Text(Property(pin, Profile("pinConnectorName","connectorName")));
+        private static string PinName(object pin) => Text(Property(pin, EditorProfile.Get("pinConnectorName")));
         private static (uint Node, int Pin)? Endpoint(object pin)
         {
-            var data = pin.GetType().GetMethod(Profile("pinData","YFy26a7hMqT"), Any)?.Invoke(pin, null);
-            var endpoint = Unwrap(data?.GetType().GetMethod(Profile("pinEndpoint","N9ClCq59xjU"), Any)?.Invoke(data, null));
+            var data = pin.GetType().GetMethod(EditorProfile.Get("pinData"), Any)?.Invoke(pin, null);
+            var endpoint = Unwrap(data?.GetType().GetMethod(EditorProfile.Get("pinEndpoint"), Any)?.Invoke(data, null));
             if (endpoint == null) return null;
-            uint node = Convert.ToUInt32(Field(endpoint, "kNKlwLp4Pai") ?? 0u);
+            uint node = Convert.ToUInt32(Field(endpoint, EditorProfile.Get("pinPeerNodeId")) ?? 0u);
             if (node == 0) return null;
-            var index = Field(endpoint, "z0LlwE5bwKO");
-            int pinIndex = index == null ? 0 : Convert.ToInt32(Field(index, "nb2lw7tlbad") ?? 0);
+            var index = Field(endpoint, EditorProfile.Get("pinEndpointKey"));
+            int pinIndex = index == null ? 0 : Convert.ToInt32(Field(index, EditorProfile.Get("pinIndexField")) ?? 0);
             return (node, pinIndex);
         }
         private static string NodeName(object node)
@@ -224,7 +233,7 @@ internal static class NativeGraphContentValidation
             if (name.Length != 0) return name;
             try
             {
-                var definition = node.GetType().GetMethod(Profile("nodeDefinition","jPClh36RZf3"), Any)?.Invoke(node, null);
+                var definition = node.GetType().GetMethod(EditorProfile.Get("nodeDefinition"), Any)?.Invoke(node, null);
                 name = Text(Property(definition, "name"));
                 if (name.Length == 0) name = Text(Property(definition, "resourceItemName"));
             }
@@ -237,7 +246,7 @@ internal static class NativeGraphContentValidation
             string key = nodeId + ":" + pinIndex + ":" + (pinKey?.GetHashCode() ?? 0) + ":" + input;
             if (cache.TryGetValue(key, out var cached)) return cached;
             string? name = null;
-            int kind = Convert.ToInt32(Field(pinKey, Profile("pinDirection", "Jpdlw88eWeu")) ?? 0);
+            int kind = Convert.ToInt32(Field(pinKey, EditorProfile.Get("pinDirection")) ?? 0);
             try
             {
                 if (nodes.TryGetValue(nodeId, out var node))
@@ -246,7 +255,7 @@ internal static class NativeGraphContentValidation
                     // both the pin container type and index, so it must be the original key.
                     var getPin = node.GetType().GetMethods(Any).FirstOrDefault(m =>
                         m.Name == "GetPin" && m.GetParameters().Length == 1 &&
-                        m.GetParameters()[0].ParameterType.GetField(Profile("pinIndexField","nb2lw7tlbad"), Any) != null);
+                        m.GetParameters()[0].ParameterType.GetField(EditorProfile.Get("pinIndexField"), Any) != null);
                     if (getPin != null)
                     {
                         object argument = pinKey != null && getPin.GetParameters()[0].ParameterType == pinKey.GetType()
@@ -254,16 +263,16 @@ internal static class NativeGraphContentValidation
                             : MakePinKey(getPin.GetParameters()[0].ParameterType, pinIndex);
                         var view = getPin.Invoke(node, [argument]);
                         if (view != null && kind == 0) kind = PinKind(view);
-                        var pin = view?.GetType().GetMethod(Profile("pinDefinition","vuOlwVJHEeG"), Any)?.Invoke(view, null);
+                        var pin = view?.GetType().GetMethod(EditorProfile.Get("pinDefinition"), Any)?.Invoke(view, null);
                         name = Pick(pin, "name", "desc");
                         if (string.IsNullOrWhiteSpace(name)) name = Pick(view, "connectorName", "name", "desc");
                     }
                     if (string.IsNullOrWhiteSpace(name))
                     {
-                        var definition = node.GetType().GetMethod(Profile("nodeDefinition","jPClh36RZf3"), Any)?.Invoke(node, null);
+                        var definition = node.GetType().GetMethod(EditorProfile.Get("nodeDefinition"), Any)?.Invoke(node, null);
                         var method = definition?.GetType().GetMethods(Any).FirstOrDefault(m =>
                             m.Name == "GetPin" && m.GetParameters().Length == 1 &&
-                            m.GetParameters()[0].ParameterType.GetField(Profile("pinIndexField","nb2lw7tlbad"), Any) != null);
+                            m.GetParameters()[0].ParameterType.GetField(EditorProfile.Get("pinIndexField"), Any) != null);
                         if (method != null)
                         {
                             var type = method.GetParameters()[0].ParameterType;
@@ -308,14 +317,14 @@ internal static class NativeGraphContentValidation
         private static object MakePinKey(Type type, int index)
         {
             var key = Activator.CreateInstance(type)!;
-            type.GetField(Profile("pinIndexField","nb2lw7tlbad"), Any)?.SetValue(key, index);
+            type.GetField(EditorProfile.Get("pinIndexField"), Any)?.SetValue(key, index);
             return key;
         }
         private static (uint Node, int Pin, object? Key) EndpointOf(object? endpoint)
         {
-            uint node = Convert.ToUInt32(Field(endpoint, "kNKlwLp4Pai") ?? 0u);
-            var key = Field(endpoint, "z0LlwE5bwKO");
-            int pin = key == null ? 0 : Convert.ToInt32(Field(key, Profile("pinIndexField","nb2lw7tlbad")) ?? 0);
+            uint node = Convert.ToUInt32(Field(endpoint, EditorProfile.Get("pinPeerNodeId")) ?? 0u);
+            var key = Field(endpoint, EditorProfile.Get("pinEndpointKey"));
+            int pin = key == null ? 0 : Convert.ToInt32(Field(key, EditorProfile.Get("pinIndexField")) ?? 0);
             return (node, pin, key);
         }
         // The data-level link map exists even when a saved model has no pin view models.
@@ -323,16 +332,16 @@ internal static class NativeGraphContentValidation
         private static List<(uint From, int FromPin, object? FromKey, uint To, int ToPin, object? ToKey)> Links(object graph)
         {
             var result = new List<(uint, int, object?, uint, int, object?)>();
-            var map = graph.GetType().GetMethod(Profile("graphLinks","nTvls6M44xr"), Any)?.Invoke(graph, null);
-            var rowsObject = map?.GetType().GetMethod(Profile("graphLinksEnumerator","r8KlymE6wE1"), Any)?.Invoke(map, null);
+            var map = graph.GetType().GetMethod(EditorProfile.Get("graphLinks"), Any)?.Invoke(graph, null);
+            var rowsObject = map?.GetType().GetMethod(EditorProfile.Get("graphLinksEnumerator"), Any)?.Invoke(map, null);
             if (rowsObject == null) return result;
             var rows = rowsObject as IEnumerable ?? Enumerate(rowsObject as IEnumerator);
             foreach (var row in rows)
             {
                 var key = Property(row, "Key");
                 if (key == null) continue;
-                var from = EndpointOf(Field(key, "RKTlPMSxVOM"));
-                var to = EndpointOf(Field(key, "VbdlPWTDSLd"));
+                var from = EndpointOf(Field(key, EditorProfile.Get("edgeFrom")));
+                var to = EndpointOf(Field(key, EditorProfile.Get("edgeTo")));
                 if (from.Node == 0 || to.Node == 0) continue;
                 result.Add((from.Node, from.Pin, from.Key, to.Node, to.Pin, to.Key));
             }
@@ -351,7 +360,7 @@ internal static class NativeGraphContentValidation
             if (type is IConvertible value && Convert.ToInt32(value) != 0) return Convert.ToInt32(value);
             try
             {
-                var definition = node.GetType().GetMethod(Profile("nodeDefinition", "jPClh36RZf3"), Any)?.Invoke(node, null);
+                var definition = node.GetType().GetMethod(EditorProfile.Get("nodeDefinition"), Any)?.Invoke(node, null);
                 type = Unwrap(Property(definition, "funcType"));
             }
             catch (Exception) { }
@@ -398,7 +407,7 @@ internal static class NativeGraphContentValidation
                         foreach (uint neighbour in next) pending.Push(neighbour);
                 }
             }
-            var exempt = graph.GetType().GetMethod(Profile("riskSharedNodeExempt", "uj0ls2I9GkG"), Any)
+            var exempt = graph.GetType().GetMethod(EditorProfile.Get("riskSharedNodeExempt"), Any)
                 ?? throw new MissingMethodException("未找到原生跨逻辑子图共用节点判断");
             var reported = new HashSet<(uint, object?, uint, object?)>();
             foreach (var link in links)
@@ -427,20 +436,20 @@ internal static class NativeGraphContentValidation
             while (pending.TryPop(out var graph))
             {
                 if (!visited.Add(graph)) continue;
-                var map = GraphType.GetMethod(Profile("graphNodes","OsslsoNqV4w"), Any)!.Invoke(graph, null)!;
-                var keys = (IEnumerable)map.GetType().GetMethod(Profile("graphNodesKeys","XbWlyQhlTpB"), Any)!.Invoke(map, null)!;
+                var map = GraphType.GetMethod(EditorProfile.Get("graphNodes"), Any)!.Invoke(graph, null)!;
+                var keys = (IEnumerable)map.GetType().GetMethod(EditorProfile.Get("graphNodesKeys"), Any)!.Invoke(map, null)!;
                 var lookup = map.GetType().GetProperty("Item", Any)!;
                 foreach (var id in keys)
                 {
                     token.ThrowIfCancellationRequested();
                     if (ReferenceEquals(model, graph)) topNodes++;
                     var node = lookup.GetValue(map, [id]);
-                    var definition = node?.GetType().GetMethod(Profile("nodeDefinition","jPClh36RZf3"), Any)!.Invoke(node, null);
+                    var definition = node?.GetType().GetMethod(EditorProfile.Get("nodeDefinition"), Any)!.Invoke(node, null);
                     if (definition == null) return (topNodes, $"节点 id={id} 的定义尚未加载。");
                     if (Convert.ToInt32(Property(Property(definition, "funcType"), "Value")) != 6) continue;
-                    var reference = Invoke("IKKyQ4RJsX2ExD9O9q9l", "KaWRZP6gLvQ", definition)!;
+                    var reference = Invoke("validationCompoundKey", definition)!;
                     var identity = Property(reference, "Value");
-                    var subgraph = Invoke("yp7bDnRZwwITyZX3mWIo", "b9JRZC2XWfn", identity);
+                    var subgraph = Invoke("validationCompoundGraph", identity);
                     if (subgraph == null) return (topNodes, $"节点 id={id} 引用的复合图 {Property(identity, "id")} 尚未加载。");
                     pending.Push(subgraph);
                 }
@@ -455,10 +464,10 @@ internal static class NativeGraphContentValidation
         var output = new List<ValidationRow>();
         var editor = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == "BeyondEditor");
         var binding = new Bindings(editor);
-        var familyList = (IEnumerable)binding.Invoke("djybXBRhppVQ43LR9vnn", "GceRpiaPKcd")!;
-        var registry = binding.Invoke("BM8lPDRsbhCVh1Ov7ynu", "KGbRsLPhnyy");
+        var familyList = (IEnumerable)binding.Invoke("validationFamilies")!;
+        var registry = binding.Invoke("validationRegistry");
         if (registry == null) return [Row("unavailable", "WPF 关卡资源库尚未加载。")];
-        var predicate = binding.GraphType.GetMethod("JJrlsvXOZC2", Any)!;
+        var predicate = binding.GraphType.GetMethod(EditorProfile.Get("graphRiskPredicate"), Any)!;
         var seen = new HashSet<(int, uint)>();
         var families = new HashSet<int>();
         int valid = 0, hits = 0, detached = 0;
@@ -537,6 +546,25 @@ internal static class NativeGraphContentValidation
         foreach (var (key, value) in manifest.Where(p => !seen.Contains(p.Key)).OrderBy(p => p.Key))
         {
             token.ThrowIfCancellationRequested();
+            // A graph resolved by the editor's key lookup need not appear in the
+            // category enumeration. Prefer its live model, including unsaved edits.
+            if (seen.Count % 6 == 0) await Dispatcher.Yield(DispatcherPriority.Background);
+            try
+            {
+                if (binding.ById(key.Family, key.Id, value.Kind) is { } registered)
+                {
+                    seen.Add(key);
+                    Check(registered, trySaved: true);
+                    continue;
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                output.Add(Row("unavailable", "按资源键校验失败。" + ex.GetBaseException().Message,
+                    key.Id.ToString(), value.Name, key.Family));
+                continue;
+            }
             if (value.Nodes == 0)
             {
                 output.Add(Row("unavailable", $"资源族 {key.Family} 的图未在当前编辑器登记，存档记录也没有节点正文，不能确认是否为完整空图。", key.Id.ToString(), value.Name, key.Family));
@@ -551,7 +579,7 @@ internal static class NativeGraphContentValidation
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { output.Add(Row("unavailable", "存档临时只读模型加载失败。" + ex.GetBaseException().Message, key.Id.ToString(), value.Name, key.Family)); }
         }
-        if (!families.SetEquals([20000, 20003, 20004, 20005])) output.Add(Row("unavailable", "当前编辑器的风险资源族与已核对的 7.2 版本不一致。"));
+        if (!families.SetEquals([20000, 20003, 20004, 20005])) output.Add(Row("unavailable", "当前编辑器的风险资源族与当前校验器登记的图族不一致。"));
         bool complete = !output.Any(r => r.Status == "unavailable");
         if (complete && seen.Count == 0 && detached == 0)
             output.Add(Row("info", "当前关卡在四个适用资源族中均没有节点图。"));

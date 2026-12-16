@@ -15,7 +15,7 @@ EDITOR=ROOT/"编辑器"
 PLATFORM=ROOT/"TCP平台"
 sys.path.insert(0,str(PLATFORM))
 from editor_payload import copy_listed_editor
-CANVAS=PLATFORM/"WpfCanvas/bin/r1.11.0"
+CANVAS=PLATFORM/"WpfCanvas/bin/r1.12.0"
 PROFILE=CANVAS/"editor-profile.json"
 
 def dotnet():

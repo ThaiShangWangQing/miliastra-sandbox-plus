@@ -119,7 +119,7 @@ async def check(client, args, root):
     print("WPF 保存、重开、富文本、校验跳转、导出、还原与原件哈希核对通过")
 
 
-async def main(args):
+async def main(args, runner=check):
     params = StdioServerParameters(command=sys.executable, args=["-I", "-B", "-X", "utf8", str(HERE/"server.py")])
     key = r"Software\miHoYo\BeyondAssistEditor"
     prop = "port_h2088097884"
@@ -131,7 +131,7 @@ async def main(args):
         try:
             with tempfile.TemporaryDirectory(prefix="offline-wpf-mcp-") as temp:
                 async with Client(params, mode="2026-07-28", read_timeout_seconds=180) as client:
-                    await check(client, args, Path(temp))
+                    await runner(client, args, Path(temp))
         finally:
             try:
                 if winreg.QueryValueEx(settings, prop)[0] == 14893:

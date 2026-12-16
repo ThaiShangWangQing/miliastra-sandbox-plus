@@ -158,7 +158,7 @@ def launch_owned(args):
         if p.returncode:
             raise Failure("LAUNCH_FAILED", diagnostic.strip())
     else:
-        exe = HOST/"bin/r3.21/NativeSession.exe"
+        exe = HOST/"bin/r3.22/NativeSession.exe"
         runtime=PROJECT.parent/"运行环境/dotnet"
         environment=dict(os.environ)
         if runtime.is_dir(): environment.update(DOTNET_ROOT=str(runtime), DOTNET_ROOT_X64=str(runtime),BEYOND_MCP_DATA=str(PROJECT.parent/"数据"),
@@ -219,6 +219,14 @@ class Snapshot:
                         self.names[k] = graph_name(row)
                     for script in values(doc,30):
                         self.names[k] = readable(next(iter(values(only(script,1),2)),b""))
+                    if k[1:3] == ("1","36"):
+                        for notice in values(doc,31):
+                            item = only(notice,1)
+                            body = next(iter(values(item,2)),b"")
+                            self.names[k] = readable(next(iter(values(body,501)),b""))
+                            descriptor = next(iter(values(body,3)),b"")
+                            if num(descriptor,2):
+                                self.edges.add((k,("0","1","15",str(num(descriptor,2))),"notification.structure"))
                     for dep in values(doc,2):
                         self.edges.add((k,key(dep),"document.f2"))
         # Treat graph node definitions and typed pins as references. Integers in

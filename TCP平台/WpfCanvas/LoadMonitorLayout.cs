@@ -31,6 +31,7 @@ internal static class LoadMonitorLayout
     // binding keeps writing 600x300 geometries, so each Path remembers what it was given.
     private static readonly ConditionalWeakTable<Path, Projection> Projections = new();
     private static readonly ConditionalWeakTable<ContentPresenter, object> Hooked = new();
+    private static readonly ConditionalWeakTable<ListView, object> ServerTables = new();
     private static readonly object Marker = new();
     private static bool installed;
     private const double CardHeight = 56;
@@ -49,6 +50,9 @@ internal static class LoadMonitorLayout
 
     private sealed class State
     {
+        internal bool DualMode;
+        internal TabControl? ModeSelector;
+        internal object? Report;
         internal bool Attached;
         internal bool Pending;
         internal bool Applying;
@@ -89,6 +93,10 @@ internal static class LoadMonitorLayout
         installed = true;
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
             new RoutedEventHandler((sender, _) => { if (sender is Window w) Attach(w); }), true);
+        // Loaded is a direct routed event. Listening on the window misses the
+        // list views created when switching between the two server subtabs.
+        EventManager.RegisterClassHandler(typeof(ListView), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler((sender, _) => { if (sender is ListView table) AttachServerTable(table); }), true);
         foreach (Window window in Application.Current.Windows) Attach(window);
     }
 
@@ -115,25 +123,90 @@ internal static class LoadMonitorLayout
         window.LayoutUpdated += probe;
     }
 
-    private static bool HasLoadTab(Window window) =>
+    // 7.3 introduced a separate outer tab for server data. Both modes have a
+    // LeftList, but only the whole-level report owns the four chart cards.
+    private static bool HasModeSwitches(Window window)
+    {
+        var vm = window.DataContext?.GetType();
+        return vm?.GetProperty("vmBtnEnableWholeCostLoadSwitch") != null &&
+               vm.GetProperty("vmBtnEnableServerCostLoadSwitch") != null;
+    }
+
+    private static bool HasLoadTab(Window window) => HasModeSwitches(window) ||
         Find<TabControl>(window).Any(t => t.Name == "LoadTabControl");
+
+    private static void ClearReport(State state)
+    {
+        state.Report = null;
+        state.ContentHost = null;
+        state.List = null;
+        state.ListStyle = null;
+        state.Details = null;
+        state.Area = null;
+        state.MainGrid = null;
+        state.ChartGroup = null;
+        state.ChartPresenter = null;
+        state.LegendPresenter = null;
+        state.ScreenshotGroup = null;
+        state.Screenshot = null;
+        state.Plot = null;
+        state.LineLayer = null;
+        state.Timeline = null;
+        state.Paths.Clear();
+        state.PlotWidth = state.PlotHeight = 0;
+        state.Retries = 0;
+        state.Applied = false;
+    }
 
     private static void AttachCore(Window window, State state)
     {
         if (state.Attached) return;
         state.Attached = true;
+        state.DualMode = HasModeSwitches(window);
+        if (state.DualMode && window.SizeToContent == SizeToContent.Manual && window.WindowState == WindowState.Normal)
+        {
+            // The native 1920x1040 resizable dialog may exceed a scaled desktop.
+            // Clamp only its initial size. Leave subsequent resizing to WPF.
+            var work = SystemParameters.WorkArea;
+            if (window.Width > work.Width)
+            {
+                window.SetCurrentValue(FrameworkElement.WidthProperty, work.Width);
+                window.SetCurrentValue(Window.LeftProperty, work.Left);
+            }
+            if (window.Height > work.Height)
+            {
+                window.SetCurrentValue(FrameworkElement.HeightProperty, work.Height);
+                window.SetCurrentValue(Window.TopProperty, work.Top);
+            }
+        }
         // Loaded fires before the first visible frame; pin the window right away so the
         // native size-to-content layout is not what the user sees first.
         PinWindow(window);
-        // Only the indicator tabs and the report selector change the body. Inner list/tree
+        // The report, comparison time and tabs change the body. Inner list/tree
         // selections raise the same routed event; reacting to them re-ran the whole layout
         // on every row click and amplified tab-switch lag.
         window.AddHandler(Selector.SelectionChangedEvent,
             new SelectionChangedEventHandler((_, e) =>
             {
-                if (e.OriginalSource is TabControl || e.OriginalSource is ComboBox { Name: "ReportComboxBox" })
+                if (e.OriginalSource is TabControl { Name: "LoadTabControl" } ||
+                    e.OriginalSource is ComboBox { Name: "ReportComboxBox" } ||
+                    e.OriginalSource is ComboBox time &&
+                        time.GetBindingExpression(FrameworkElement.DataContextProperty)?.ParentBinding.Path?.Path == "vmComboxBoxTime" ||
+                    (state.DualMode && (ReferenceEquals(e.OriginalSource, state.ModeSelector) ||
+                        e.OriginalSource is ComboBox combo &&
+                        combo.GetBindingExpression(FrameworkElement.DataContextProperty)?.ParentBinding.Path?.Path == "vmComboxBoxUser")))
+                {
+                    state.Retries = 0;
                     Schedule(window);
+                }
             }), true);
+        // ContentTemplate switches destroy the old tab. Listen for its replacement,
+        // and for chart data arriving asynchronously after an empty report.
+        window.AddHandler(FrameworkElement.LoadedEvent, new RoutedEventHandler((_, e) =>
+        {
+            if (e.OriginalSource is TabControl { Name: "LoadTabControl" } or ItemsControl { Name: "AreaLayer" })
+                Schedule(window);
+        }), true);
         window.SizeChanged += (_, _) => Schedule(window);
         window.ContentRendered += (_, _) =>
         {
@@ -177,69 +250,42 @@ internal static class LoadMonitorLayout
     {
         var state = States.GetOrCreateValue(window);
         if (state.Applying) return;
+        if (state.DualMode)
+        {
+            if (state.ModeSelector == null || !IsAncestor(window, state.ModeSelector))
+                state.ModeSelector = Find<TabControl>(window).FirstOrDefault(t =>
+                    t.GetBindingExpression(ItemsControl.ItemsSourceProperty)?.ParentBinding.Path?.Path == "vmTabItems");
+            if (state.ModeSelector?.SelectedIndex == 1)
+            {
+                if (state.Tab != null) ClearReport(state);
+                state.Tab = null;
+                return; // Server report columns have their own SizeChanged handler.
+            }
+        }
         if (state.Tab == null || !IsAncestor(window, state.Tab))
         {
+            ClearReport(state);
             state.Tab = Find<TabControl>(window).FirstOrDefault(t => t.Name == "LoadTabControl");
-            state.ContentHost = null;
-            state.List = null;
-            state.ListStyle = null;
-            state.Details = null;
+            state.TabIndex = -1;
+            state.EverApplied = false;
             state.ContentRoot = null;
-            state.Area = null;
-            state.MainGrid = null;
-            state.ChartGroup = null;
-            state.ChartPresenter = null;
-            state.LegendPresenter = null;
-            state.ScreenshotGroup = null;
-            state.Screenshot = null;
-            state.Applied = false;
         }
         var tab = state.Tab;
-        if (tab == null) return;
+        if (tab == null || !tab.IsVisible) return;
         // During a tab switch the content briefly reports zero size. Applying at that point
         // rewrites widths/scales from the transient values and costs another full layout.
         if (tab.ActualWidth < 200 || tab.ActualHeight < 150) return;
         // A freshly deployed bundle can show the window before the tab body is measured; every
         // part lookup would come back empty and the half-applied layout would then be treated as
         // done. Wait for a realized body - the watchdog timer and SizeChanged keep retrying.
+        if (tab.SelectedIndex != state.TabIndex || !ReferenceEquals(tab.SelectedItem, state.Report) ||
+            state.ContentHost != null && !IsAncestor(tab, state.ContentHost) ||
+            state.Area != null && !IsAncestor(tab, state.Area))
+        {
+            ClearReport(state);
+            state.Report = tab.SelectedItem;
+        }
         if (!ContentRealized(state, tab)) return;
-        if (tab.SelectedIndex != state.TabIndex)
-        {
-            // Each indicator tab owns a different visual tree, so cached chart parts from the
-            // previous tab must not be reused for the new one.
-            state.Area = null;
-            state.ChartGroup = null;
-            state.ChartPresenter = null;
-            state.LegendPresenter = null;
-            state.Plot = null;
-            state.LineLayer = null;
-            state.Timeline = null;
-            state.Paths.Clear();
-            state.PlotWidth = 0;
-            state.PlotHeight = 0;
-            state.ScreenshotGroup = null;
-            state.Screenshot = null;
-            state.MainGrid = null;
-            state.Details = null;
-            state.Retries = 0;
-        }
-        // Empty indicator tabs only host a centered text block; they need no adaptation.
-        // Touching their layout on every switch added hundreds of milliseconds, so once the
-        // window itself has been adapted, leave them to the native layout. The content must be
-        // realized first: before the new tab body exists, "no AreaLayer" merely means "not yet".
-        if (state.EverApplied && tab.SelectedIndex != state.TabIndex
-            && !Find<ItemsControl>(tab).Any(i => i.Name == "AreaLayer"))
-        {
-            state.Applied = true;
-            state.Width = window.ActualWidth;
-            state.Height = window.ActualHeight;
-            state.GridWidth = 0;
-            state.GridHeight = 0;
-            state.TabIndex = tab.SelectedIndex;
-            state.Details = null;
-            state.Items = -1;
-            return;
-        }
         // Cheap signature: skip the expensive visual-tree passes while nothing changed.
         // The body width is part of the signature because the window can already be at its
         // final size while the tab content is still settling; that produced a chart width
@@ -295,10 +341,15 @@ internal static class LoadMonitorLayout
         // cost (the header alone is four templated cards).
         if (windowChanged)
         {
-            CompactWindow(window, state);
+            if (state.DualMode)
+                tab.SetCurrentValue(FrameworkElement.MarginProperty, new Thickness(12, 10, 12, 8));
+            else
+                CompactWindow(window, state);
             CompactCards(tab);
         }
-        StretchContentWidth(window, tab);
+        // The 7.3 outer control reserves header and footer space itself. Writing
+        // MinWidth to all ancestors would also force the server page off screen.
+        if (!state.DualMode) StretchContentWidth(window, tab);
         CompactAnomalyList(state, tab);
         LayoutChartAndDetails(state, tab);
     }
@@ -405,11 +456,13 @@ internal static class LoadMonitorLayout
             if (title != null) title.SetCurrentValue(TextBlock.FontSizeProperty, 13d);
             if (number != null) number.SetCurrentValue(TextBlock.FontSizeProperty, 16d);
             // The tab template centers the header content; force the icon+text row to fill.
-            if (title?.Parent is Grid && card.ActualWidth > 100 && Ancestor<DockPanel>(title, d => true) is { } content)
-                content.SetValue(FrameworkElement.MinWidthProperty, Math.Max(120, card.ActualWidth - 64));
-
             // Stacked rows become one row with the number beside the caption.
             if (title?.Parent is not Grid host || number == null || !ReferenceEquals(number.Parent, host)) continue;
+            // The native template keeps a 48 DIP minimum for a stacked title. After
+            // compaction there are only 44 DIP left inside the card.
+            host.SetCurrentValue(FrameworkElement.MinHeightProperty, 0d);
+            if (Ancestor<DockPanel>(title, d => true) is { } content)
+                content.SetCurrentValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             if (host.RowDefinitions.Count >= 2) host.RowDefinitions[1].Height = new GridLength(0);
             if (host.ColumnDefinitions.Count == 0)
             {
@@ -437,13 +490,15 @@ internal static class LoadMonitorLayout
             state.ListStyle = null;
         }
         if (list == null) return;
-        var column = Ancestor<DockPanel>(list, d => d.ActualWidth > 300);
+        var column = list.Parent as DockPanel;
         if (column != null)
         {
             // Narrow the list proportionally so chart and screenshot keep their space on
             // smaller displays while the time/value gap stays tight.
-            double width = Math.Clamp(SystemParameters.WorkArea.Width * 0.19, 210, 290);
-            if (Math.Abs(column.Width - width) > 0.5) column.Width = width;
+            double width = tab.SelectedIndex == 2
+                ? Math.Clamp(tab.ActualWidth * 0.25, 260, 400)
+                : Math.Clamp(tab.ActualWidth * 0.19, 210, 290);
+            if (!(Math.Abs(column.Width - width) <= 0.5)) column.SetCurrentValue(FrameworkElement.WidthProperty, width);
         }
         // Creating a new style on every pass re-generates all 100+ item containers and was
         // a main source of the tab-switch lag. Reuse the sealed style until the list or its
@@ -454,9 +509,11 @@ internal static class LoadMonitorLayout
             return;
         }
         var style = new Style(typeof(ListBoxItem), list.ItemContainerStyle);
-        style.Setters.Add(new Setter(FrameworkElement.HeightProperty, 30d));
-        style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 0d));
-        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(6, 0, 6, 0)));
+        // The processor tab uses the native two-line ListRow_Complex template.
+        // Forcing every container to 30 DIP leaves just 4.6 DIP of its second line.
+        style.Setters.Add(new Setter(FrameworkElement.HeightProperty, double.NaN));
+        style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 36d));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(6, 5, 6, 5)));
         style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(0, 1, 0, 0)));
         style.Seal();
         ListStyles.Add(list, style);
@@ -486,7 +543,8 @@ internal static class LoadMonitorLayout
         if (area == null) return;
         if (state.ChartGroup == null || state.ChartPresenter == null || !IsAncestor(tab, state.ChartGroup))
         {
-            var presenter = Ancestor<ContentPresenter>(area, p => p.ActualWidth > 400);
+            var presenter = Ancestor<ContentPresenter>(area, p =>
+                p.Parent is DockPanel row && row.Children.OfType<ContentPresenter>().Count() == 2);
             var group = presenter == null ? null : Ancestor<GroupBox>(presenter, _ => true);
             if (presenter == null || group == null) return;
             state.ChartPresenter = presenter;
@@ -504,20 +562,17 @@ internal static class LoadMonitorLayout
 
         // Native metrics: the chart is a 640x364 presenter whose plot is a fixed 600x300
         // coordinate space, and the legend is a 300px column of 300x55 progress rows.
-        // Scaling the 640px artwork shrinks the axis labels with it and thickens the strokes,
-        // so the plot is re-drawn at the real pixel size instead (RedrawPlot) while the legend
-        // keeps its native column width.
-        // The row then fills the width: chart + 12 gap + screenshot (DockPanel last-child fill).
-        const double legendWidth = 340; // native 300px column + its 20px side margins
-        double available = Math.Max(480, mainGrid.ActualWidth - 48);
-        double rowHeight = Math.Clamp(mainGrid.ActualHeight * 0.48, 290, 360);
-        double screenshotWidth = Math.Clamp(available * 0.30, 260, 460);
-        double chartWidth = Math.Max(520, available - 12 - screenshotWidth);
-        // The presenter sits left of the 340px legend inside the group; give it the rest.
-        double plotHostWidth = Math.Max(280, chartWidth - legendWidth - 20);
-
-        StretchChart(chartPresenter, plotHostWidth);
-        if (state.LegendPresenter != null) StretchLegend(state.LegendPresenter);
+        // Reserve the screenshot first. Narrow screens also need a smaller
+        // legend so that it does not consume the chart or the last time mark.
+        double available = mainGrid.ActualWidth - 48;
+        double rowHeight = Math.Clamp(mainGrid.ActualHeight * (state.DualMode ? 0.51 : 0.48), 186, 360);
+        double screenshotWidth = Math.Clamp(available * 0.30, 115, 460);
+        double chartWidth = available - 12 - screenshotWidth;
+        double legendWidth = Math.Clamp((chartWidth - 60) * 0.26, 134, 260);
+        double legendMargin = chartWidth < 710 ? 8 : 16;
+        double plotHostWidth = Math.Max(92, chartWidth - legendWidth - legendMargin * 2 - 20);
+        StretchChart(chartPresenter, plotHostWidth, state.DualMode);
+        if (state.LegendPresenter != null) StretchLegend(state.LegendPresenter, legendWidth, legendMargin);
 
         // A NaN Width made "Math.Abs(Width - target) > 0.5" false, so this explicit width was
         // never applied and both groups fell back to their (much smaller) content width.
@@ -547,6 +602,10 @@ internal static class LoadMonitorLayout
 
         if (chartGroup.Parent is DockPanel chartRow && chartRow.Children.OfType<GroupBox>().Count() > 1)
         {
+            // 7.3 reserves an extra 80 DIP for the two native capture switches.
+            // Reclaim vertical whitespace inside the chart, preserving that footer.
+            if (state.DualMode)
+                chartRow.SetCurrentValue(FrameworkElement.MarginProperty, new Thickness(24, 8, 24, 8));
             // The presenter used to keep the native 364px height, which made the group taller
             // than its row and clip the detail table, so the row was pinned to Top. Now that the
             // plot is re-drawn at whatever size it gets, the row can fill its height instead.
@@ -560,7 +619,10 @@ internal static class LoadMonitorLayout
         if (!Hooked.TryGetValue(chartPresenter, out _))
         {
             Hooked.Add(chartPresenter, Marker);
-            chartPresenter.LayoutUpdated += (_, _) => RedrawPlot(state);
+            chartPresenter.LayoutUpdated += (_, _) =>
+            {
+                if (ReferenceEquals(state.ChartPresenter, chartPresenter) && chartPresenter.IsVisible) RedrawPlot(state);
+            };
         }
         RedrawPlot(state);
 
@@ -579,14 +641,14 @@ internal static class LoadMonitorLayout
                      node = VisualTreeHelper.GetParent(node))
                     if (node is FrameworkElement part)
                     {
-                        part.SetValue(FrameworkElement.MinHeightProperty, 200d);
+                        part.SetValue(FrameworkElement.MinHeightProperty, Math.Clamp(mainGrid.ActualHeight - rowHeight - 54, 0, 200));
                         part.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
                     }
                 CompactDetails(element);
             }
     }
 
-    private static void StretchChart(ContentPresenter presenter, double width)
+    private static void StretchChart(ContentPresenter presenter, double width, bool dualMode)
     {
         // The presenter no longer scales the 640x364 artwork; it fills the space left of the
         // legend and the plot inside is re-drawn at whatever size that turns out to be.
@@ -601,8 +663,12 @@ internal static class LoadMonitorLayout
         // like the first one is on the left edge; the native template only reserved the left
         // margin, so the trailing label was clipped.
         var panel = Find<DockPanel>(presenter).FirstOrDefault();
-        if (panel != null && Math.Abs(panel.Margin.Right - 20) > 0.5)
-            panel.SetValue(FrameworkElement.MarginProperty, new Thickness(panel.Margin.Left, panel.Margin.Top, 20, panel.Margin.Bottom));
+        if (panel != null)
+        {
+            var margin = new Thickness(panel.Margin.Left, dualMode ? 10 : panel.Margin.Top, 20,
+                dualMode ? 10 : panel.Margin.Bottom);
+            if (panel.Margin != margin) panel.SetCurrentValue(FrameworkElement.MarginProperty, margin);
+        }
     }
 
     private static void RedrawPlot(State state)
@@ -627,8 +693,9 @@ internal static class LoadMonitorLayout
         bool resized = Math.Abs(width - state.PlotWidth) > 0.5 || Math.Abs(height - state.PlotHeight) > 0.5;
         // An empty list means the item containers were not generated yet; keep waiting instead
         // of recording this size as done.
-        if (!resized && state.Paths.Count > 0 && !PathsChanged(state)) return;
-        if (state.Paths.Count == 0 || resized || ContainersRebuilt(state))
+        bool rebuild = state.Paths.Count == 0 || resized || ContainersRebuilt(state);
+        if (!rebuild && !PathsChanged(state)) return;
+        if (rebuild)
         {
             state.Paths.Clear();
             state.Paths.AddRange(Find<Path>(area));
@@ -730,6 +797,24 @@ internal static class LoadMonitorLayout
         double side = width / (2.0 * (count - 1));
         if (Math.Abs(timeline.Margin.Left + side) > 0.5 || Math.Abs(timeline.Margin.Right + side) > 0.5)
             timeline.Margin = new Thickness(-side, 0, -side, 0);
+        // Retain every tick and its mouse target. On narrow charts leave a
+        // gap between times and show alternate captions only when needed.
+        var labels = Find<TextBlock>(timeline).Where(t => t.Name == "TxtTime").ToArray();
+        if (labels.Length != count) return;
+        var sample = labels.OrderByDescending(t => t.Text.Length).First();
+        var measured = new FormattedText(sample.Text, CultureInfo.CurrentCulture, sample.FlowDirection,
+            new Typeface(sample.FontFamily, sample.FontStyle, sample.FontWeight, sample.FontStretch), 14,
+            Brushes.Black, VisualTreeHelper.GetDpi(sample).PixelsPerDip);
+        double space = Math.Max(1, side * 2 - 4);
+        double size = Math.Clamp(Math.Floor(14 * space / Math.Max(1, measured.Width)), 11, 14);
+        bool alternate = measured.Width * size / 14 > space;
+        for (int i = 0; i < labels.Length; i++)
+        {
+            var label = labels[i];
+            label.SetCurrentValue(TextBlock.FontSizeProperty, size);
+            label.SetCurrentValue(UIElement.VisibilityProperty, alternate && i % 2 != 0 && i != count - 1
+                ? Visibility.Hidden : Visibility.Visible);
+        }
     }
 
     private static void FitLimitLines(Canvas canvas)
@@ -795,23 +880,63 @@ internal static class LoadMonitorLayout
             }
     }
 
-    private static void StretchLegend(ContentPresenter legend)
+    private static void StretchLegend(ContentPresenter legend, double width, double margin)
     {
-        // The legend holds 300x55 progress rows. It used to be shrunk with the chart (0.40x),
-        // which made the percentage bars unreadable. Keep the native 300px column and let the
-        // rows share the full row height so the bars are redrawn at a usable size.
         legend.LayoutTransform = Transform.Identity;
-        legend.SetValue(FrameworkElement.WidthProperty, 300d);
+        legend.SetCurrentValue(FrameworkElement.MarginProperty, new Thickness(margin, 10, margin, 10));
+        legend.SetValue(FrameworkElement.WidthProperty, width);
         legend.SetValue(FrameworkElement.HeightProperty, double.NaN);
         legend.SetValue(FrameworkElement.MinWidthProperty, 0d);
         legend.SetCurrentValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
         var items = Find<ItemsControl>(legend).FirstOrDefault();
         if (items != null)
         {
+            items.SetValue(FrameworkElement.WidthProperty, double.NaN);
             items.SetValue(FrameworkElement.HeightProperty, double.NaN);
             items.SetValue(FrameworkElement.MinHeightProperty, 0d);
             items.SetCurrentValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Stretch);
             items.SetCurrentValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
+        }
+    }
+
+    private static void AttachServerTable(ListView table)
+    {
+        if (ServerTables.TryGetValue(table, out _) || table.View is not GridView ||
+            Ancestor<DockPanel>(table, d => d.Name == "ServerModeRoot") == null) return;
+        ServerTables.Add(table, Marker);
+        table.SizeChanged += (_, _) => FitServerTable(table);
+        FitServerTable(table);
+    }
+
+    private static void FitServerTable(ListView table)
+    {
+        if (table.View is not GridView view || table.ActualWidth < 320) return;
+        // 7.3 fixes these two tables at 900 and 950 DIP. Keep the native filter
+        // and screenshot columns, and preserve scrolling below the text minima.
+        if (view.Columns.Count == 5)
+            SetColumns(view, table.ActualWidth - 24, [206, 108, 110, 92, 98], [4, 1.2, 1, 1, 1]);
+        else if (view.Columns.Count == 4)
+            SetColumns(view, table.ActualWidth - 24, [152, 118, 95, 230], [2, 1, 1, 4]);
+    }
+
+    private static void SetColumns(GridView view, double available, double[] minimum, double[] weight)
+    {
+        double total = 0, sum = 0;
+        for (int i = 0; i < minimum.Length; i++)
+        {
+            var column = view.Columns[i];
+            if (column.Width == 0 && BindingOperations.IsDataBound(column, GridViewColumn.WidthProperty))
+                minimum[i] = weight[i] = 0;
+            total += minimum[i];
+            sum += weight[i];
+        }
+        double spare = Math.Max(0, available - total);
+        for (int i = 0; i < minimum.Length; i++)
+        {
+            var column = view.Columns[i];
+            double width = minimum[i] + Math.Floor(spare * weight[i] / Math.Max(sum, 1));
+            if (!(Math.Abs(column.Width - width) <= 0.5))
+                column.SetCurrentValue(GridViewColumn.WidthProperty, width);
         }
     }
 
@@ -825,20 +950,12 @@ internal static class LoadMonitorLayout
         // live table width (not a scaled copy) so the grid is redrawn for the actual space.
         var grid = (tree as ListView)?.View as GridView
                    ?? tree.GetType().GetProperty("View")?.GetValue(tree) as GridView;
-        if (grid != null && tree.ActualWidth >= 400)
+        if (grid?.Columns.Count == 8 && tree.ActualWidth >= 400)
         {
-            double[] weights = { 2.55, 0.91, 1.0, 1.05, 1.18, 1.0, 1.18, 0.64 };
-            // Leave room for the tree indent and the vertical scrollbar; filling to the last
-            // pixel made the native horizontal scrollbar appear under the rows.
-            double total = Math.Max(900, tree.ActualWidth - 80);
-            double sum = 0;
-            for (int i = 0; i < grid.Columns.Count; i++) sum += i < weights.Length ? weights[i] : 1.0;
-            double unit = total / sum;
-            for (int i = 0; i < grid.Columns.Count; i++)
-            {
-                double width = Math.Round((i < weights.Length ? weights[i] : 1.0) * unit);
-                if (!(Math.Abs(grid.Columns[i].Width - width) <= 0.5)) grid.Columns[i].Width = width;
-            }
+            // Reserve the ID column's 24 DIP padding plus all ten digits and
+            // leave enough room for the native compare headers if enabled.
+            SetColumns(grid, tree.ActualWidth - 80, [202, 86, 112, 122, 116, 95, 116, 62],
+                [4, 1, 1, 1, 0.8, 0.8, 0.8, 0.4]);
         }
         // Padding and row containers only need to be applied once per table instance;
         // repeating it re-created the grid cells and their bindings on every tab switch.

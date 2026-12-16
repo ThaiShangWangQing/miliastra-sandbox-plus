@@ -1,6 +1,8 @@
 # 离线 WPF 节点图编辑器 MCP
 
-适配器 1.8.0，宿主 NativeSession r3.21，已与 CN 7.2.0.49085326 的 BeyondEditor 联调。MCP 通过当前 Windows 用户的命名管道接入正在使用的关卡。Agent 可以独立断开和重新附着。WPF 和 MCP 使用同一套 GIL 提交、备份及整包导入代码。
+适配器 1.9.0，宿主 NativeSession r3.22，已与 CN 7.3.0.49816948 的 BeyondEditor 联调。MCP 通过当前 Windows 用户的命名管道接入正在使用的关卡。Agent 可以独立断开和重新附着。WPF 和 MCP 使用同一套 GIL 提交、备份及整包导入代码。
+
+[7.3 适配说明](../../7.3适配说明.md) · [7.3 新节点保存验证](验证7.3节点.py)
 
 ## 备份、预演和还原
 
@@ -16,12 +18,20 @@
 - 宿主也会在实际写事务、导入、设置变更和画布编辑前留存快照。显式快照独立于每三分钟检查的自动 .bak。只读查询和事务预演无需先备份。
 - 打开 WPF 后编辑器可能在两次请求之间自动保存。若返回 `REVISION_CONFLICT`，先用 `editor_attach` 和相应读取接口复核目标及最新状态。确认操作仍适用后再用新修订提交。
 
+## 7.3 专项报告与通知模板
+
+`editor_reports` 保留原始载荷，并在 `server` 中标示是否包含服务器专项。`windows` 表示采样窗口数，`graphIds` 为去重图号，`graphRows` 和 `nodeRows` 是各窗口累计记录数。`screenshots` 是含有截图的窗口数。`beginMs` 和 `endMs` 取报告内的采样时间范围。旧报告的 `present` 为 false。请勿把采样次数解读为异常次数。
+
+查询 `editor_reports` 时，分页结果中的 `loadLimits` 表示当前关卡的参考值。grade 为 0、1、2 时依次对应高、中、低。clientCompute、clientMemory 分别来自 1025 的 f7、f8。clientComputeWarning、clientMemoryWarning 表示当前档位的首档告警值，分别为参考值的 60%。clientComputeOver、clientMemoryOver 是两者的 1.5 倍。source 区分显式保存、枚举缺省、原生重置及新会话初值。异常档位返回空值。报告中的异常标记和采样时的档位可能与当前关卡不同。
+
+通知模板资源键使用 domain 0、kind 1、subtype 36。资源查询返回模板名称与原始记录，`notification.structure` 给出关联的自定义结构体。当前支持读取和引用追踪。
+
 ## 在本机使用
 
-便携发行版从根目录的“启动编辑器.cmd”开始。使用“生成MCP配置.ps1”按实际位置生成客户端配置。开发工作区已安装运行环境并构建宿主。项目的 Codex 配置将服务注册为 `beyond-offline-editor`，使用 stdio。便携版可给 Codex、Claude 和 VS Code 生成配置。
+Windows 发行包首次解压后，先双击根目录的“首次部署.cmd”，部署完成再打开“启动编辑器.cmd”。用“生成MCP配置.ps1”按实际位置为 Codex、Claude 或 VS Code 生成配置。默认使用 stdio。
 
 1. 用更新后的[编辑器启动脚本](../原生路径还原-CSharp/启动离线编辑器.ps1)打开关卡。在 Agent 中调用 `editor_sessions`，选择目标实例，用 `editor_attach` 获取 `session` 和 `revision`。
-2. 也可以直接调用 `editor_open`，传入 `levelPath`、`openWpf` 和新的 `requestId`。设 `openWpf=false` 可无界面运行。r3.20 或更早的运行实例需用新启动脚本重开一次。
+2. 也可以直接调用 `editor_open`，传入 `levelPath`、`openWpf` 和新的 `requestId`。设 `openWpf=false` 可无界面运行。r3.21 或更早的运行实例需用新启动脚本重开一次。
 3. `editor_operations` 枚举操作，`editor_describe` 给出参数模式。用 `editor_resources` 查询资源，用 `editor_graph_get` 读取图。写入时使用刚读到的修订号。返回的 `uiSync=sent` 表示宿主已把通知写入 WPF 连接，`no_peer` 表示当前为无界面会话。
 
 需要重新安装或构建时运行：
@@ -105,7 +115,7 @@
 
 ## WPF 画布和内容校验
 
-启动 r3.21 宿主和 r1.11.0 画布扩展。已启动的旧实例需要重新打开。以下界面动作独立执行，检查 `available` 后再调用。没有连接窗口时，仍能执行存档操作和 `validation.run`。
+启动 r3.22 宿主和 r1.12.0 画布扩展。已启动的旧实例需要重新打开。以下界面动作独立执行，检查 `available` 后再调用。没有连接窗口时，仍能执行存档操作和 `validation.run`。
 
 - `ui.open` 接受 family 和 id，也可传 resource 打开信号管理器、资源管理器、日志或负载等窗口。`ui.locate` 另外传 nodeId。操作复合画布时传 `compound:true` 和定义 ID。
 - `graph.layout` 整理全图，可用非空 nodeIds 限定范围。`graph.undo` 和 `graph.redo` 使用编辑器历史。
@@ -121,7 +131,7 @@
 
 ## 验证与数据位置
 
-本版提供 23 个 MCP 工具、5 个资源模板和 109 项可发现的操作。操作数包含旧接口和本次新增的 49 项。`--details` 额外用存档中已有的连线和元件挂载执行拆卸、重连和回读。大包排障可用 `--trace` 记录 WPF 帧编号、长度和心跳时间。
+本版提供 23 个 MCP 工具、5 个资源模板和 109 项可发现操作。接口数与 1.8.0 保持一致。`--details` 额外用存档中已有的连线和元件挂载执行拆卸、重连和回读。大包排障可用 `--trace` 记录 WPF 帧编号、长度和心跳时间。
 
 [验证MCP.py](验证MCP.py) 创建临时关卡副本，使用官方 SDK 从两个独立客户端发起事务并校验最终存档。可用 `--http` 测试双协议的 HTTP 通道，`--wpf` 同时启动界面，`--gia` 指定原始“起源一存档.gia”进行 12,970 条记录的回归。测试结束后退出该测试会话。完整命令示例：
 
@@ -133,7 +143,7 @@ $local = "$env:USERPROFILE\AppData\LocalLow\miHoYo\原神\BeyondLocal"
 
 [验证文件夹与备份.py](验证文件夹与备份.py)、[验证信号编辑.py](验证信号编辑.py) 和 [验证复合节点.py](验证复合节点.py) 接受一个 GIL 文件路径。它们仅写临时副本。[验证WPF画布.py](验证WPF画布.py) 还需给出目标图和节点编号，使用 --help 查看用法。
 
-### 1.8.0 的回归范围
+### 1.9.0 的回归范围
 
 | 验收脚本 | 核验内容 |
 | --- | --- |

@@ -1,6 +1,6 @@
 {
-  "contractVersion": "1.8.0",
-  "backendBaseline": "NativeSession r3.21 / WPF CN 7.2.0.49085326",
+  "contractVersion": "1.9.0",
+  "backendBaseline": "NativeSession r3.22 / WPF CN 7.3.0.49816948",
   "supportedProtocolDesign": [
     "2025-11-25",
     "2026-07-28"
@@ -2148,7 +2148,7 @@
       },
       {
         "name": "editor_reports",
-        "description": "读取负载报告及采样范围，区分空集合与读取失败。",
+        "description": "读取负载报告和原始记录。loadLimits 是当前关卡的客户端阈值，server 提供归档中的服务器采样窗口、图编号、图记录及节点明细数。没有服务器专项的旧报告返回 server.present=false。",
         "inputSchema": {
           "type": "object",
           "properties": {

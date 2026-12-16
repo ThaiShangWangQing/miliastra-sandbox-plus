@@ -837,7 +837,7 @@ internal static class CommentHistory
             var record=history.GetType().GetMethod(EditorProfile.Get("recordProperty"),Any);
             var text=owner.GetType().GetProperty("text")?.GetValue(owner)?.ToString();
             if(record==null || text==null)return false;
-            var node=owner.GetType().GetMethod("CBcxxQJN9sH",Any)?.Invoke(owner,null);
+            var node=owner.GetType().GetMethod(EditorProfile.Get("commentRecord"),Any)?.Invoke(owner,null);
             var wrapper=StringWrapper(node,text);
             if(wrapper==null)return false;
             record.Invoke(history,[node,wrapper]);
@@ -851,8 +851,8 @@ internal static class CommentHistory
     private static object? StringWrapper(object? node,string text)
     {
         if(node==null)return null;
-        var get=node.GetType().GetMethod("GellQhTLmdq",Any);
-        var countMethod=node.GetType().GetMethod("p9Jl6AvRjww",Any);
+        var get=node.GetType().GetMethod(EditorProfile.Get("commentPropertyAt"),Any);
+        var countMethod=node.GetType().GetMethod(EditorProfile.Get("commentPropertyCount"),Any);
         if(get==null || countMethod==null)return null;
         int count=Convert.ToInt32(countMethod.Invoke(node,null));
         for(int i=0;i<count;i++)
@@ -902,11 +902,11 @@ internal static class CommentHistory
     {
         try
         {
-            var get=owner.GetType().GetMethod("GellQhTLmdq",Any);
+            var get=owner.GetType().GetMethod(EditorProfile.Get("commentPropertyAt"),Any);
             int count=0;
-            var countMethod=owner.GetType().GetMethod("p9Jl6AvRjww",Any);
+            var countMethod=owner.GetType().GetMethod(EditorProfile.Get("commentPropertyCount"),Any);
             if(countMethod!=null)count=Convert.ToInt32(countMethod.Invoke(owner,null));
-            else if(owner.GetType().GetField("gthl6iqWo4A",Any)?.GetValue(owner) is System.Collections.ICollection collection)
+            else if(owner.GetType().GetField(EditorProfile.Get("commentPropertyStorage"),Any)?.GetValue(owner) is System.Collections.ICollection collection)
                 count=collection.Count;
             if(get==null || count==0)return null;
             var xPos=Convert.ToDouble(owner.GetType().GetProperty("xPos")?.GetValue(owner)??double.NaN);
@@ -966,7 +966,7 @@ internal static class CommentHistory
     {
         try
         {
-            var list=history.GetType().GetField("oBtlfptPAgs",Any)?.GetValue(history);
+            var list=history.GetType().GetField(EditorProfile.Get("historyEntries"),Any)?.GetValue(history);
             var node=list?.GetType().GetProperty("Last")?.GetValue(list);
             var value=node?.GetType().GetProperty("Value")?.GetValue(node);
             if(value==null)return;

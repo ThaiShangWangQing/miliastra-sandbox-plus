@@ -178,8 +178,34 @@ def compile_steps(steps):
         compiled.append(dict(step,operation=op,arguments=args))
     return compiled
 
+def server_report_summary(record):
+    """Summarize 7.3's 1026.f4. Counts are samples in this archive, not anomaly counts."""
+    groups = values(record, 4)
+    if not groups:
+        return {"present": False, "windows": 0}
+    windows = [w for group in groups for w in values(group, 1)]
+    ids, spans = set(), []
+    graphs = nodes = images = 0
+    for window in windows:
+        begin, end = num(window, 3), num(window, 4)
+        if end < begin:
+            raise ValueError("服务器采样结束早于开始")
+        spans.append((begin, end))
+        images += int(any(values(window, 5)))
+        for graph in values(window, 2):
+            graphs += 1
+            nodes += len(values(graph, 3))
+            for key in values(graph, 2):
+                if num(key, 2):
+                    ids.add(num(key, 2))
+    return {"present": True, "windows": len(windows), "graphRows": graphs, "nodeRows": nodes,
+            "graphIds": [str(i) for i in sorted(ids)], "screenshots": images,
+            "beginMs": min((a for a, _ in spans), default=None),
+            "endMs": max((b for _, b in spans), default=None)}
+
+
 def sidecar_records(a, action):
-    info=checked(pipe_call(a["session"],"info"))
+    info=checked(pipe_call(a["session"],"info",withLoadLimits=action=="editor_reports"))
     wanted=None
     if a.get("graph"):
         view=snapshot(a["session"],info["revision"])
@@ -201,8 +227,16 @@ def sidecar_records(a, action):
                                "sourceBlob":content.immutable(record)})
             continue
         if a.get("query") and a["query"].casefold() not in f.name.casefold() and a["query"].encode() not in record:continue
-        result.append({"file":f.name,"id":rid,"blob":content.immutable(record)})
+        item = {"file":f.name,"id":rid,"blob":content.immutable(record)}
+        if action=="editor_reports":
+            try:
+                item["server"] = server_report_summary(record)
+            except (ValueError, IndexError, TypeError) as exc:
+                item["server"] = {"error": str(exc)}
+        result.append(item)
     page=paged(result,a,digest(json.dumps([info["revision"],result]).encode()))
+    if action=="editor_reports" and "loadLimits" in info["data"]:
+        page["loadLimits"]=info["data"]["loadLimits"]
     if wanted is not None:
         page["scope"]="account log archive, graph ID resolved against current level catalog"
     return ok(page,session=a["session"],revision=info["revision"])
@@ -259,7 +293,7 @@ def dispatch(name,a):
             if entry["operation"] in workspace_tools.BRIDGE and (
                     info["data"].get("canvasProtocol",0)<2 or not info["data"].get("wpfRegistered")
                     or not info["data"].get("connections")):
-                return dict(entry,available=False,reason="需要 r3.21 宿主及已连接的 r1.11.0 离线 WPF")
+                return dict(entry,available=False,reason="需要 r3.22 宿主及已连接的 r1.12.0 离线 WPF")
             if entry["operation"].startswith("ui.canvas.") and not info["data"].get("canvasProtocol"):
                 return dict(entry,available=False,reason="画布选区需要 r3.12 宿主和随包画布组件")
             if entry["domain"]=="ui" and not (info["data"].get("wpfRegistered") and info["data"]["connections"]):

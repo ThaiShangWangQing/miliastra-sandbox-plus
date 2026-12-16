@@ -40,6 +40,7 @@ internal static class TrialRankValidation
         string detail = $"{teams.Length} 个段位计分组共记录 {members} 项玩家成员。";
         var (source, groups) = TrialModeValidation.ReadMatchGroups(sections);
         int mode = TrialModeValidation.Mode(root);
+        if (mode is not (0 or 1)) { Result("unavailable", detail + "未知玩法模式，无法确认要求人数。"); return; }
         int cap = TrialModeValidation.Limit(mode);
         if ((source is TrialModeValidation.GroupSource.MissingMatch or TrialModeValidation.GroupSource.Session) && members < cap)
         {

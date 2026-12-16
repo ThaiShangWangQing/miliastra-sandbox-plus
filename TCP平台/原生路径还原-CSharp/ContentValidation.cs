@@ -79,7 +79,7 @@ internal static class ContentValidation
         var results = new List<ValidationRow>();
         Collect("playtest", TrialContentValidation.Run);
         results.Add(new("playtest", "unavailable", "RenderOutOfRange", "试玩准备时的动态对象数量",
-            "本体在保存前读取 Unity RuntimeProfiler 的动态对象计数。达到 180000 时停止试玩准备。当前离线编辑器没有这个运行时计数。"));
+            "7.3 本体在保存前检查动态对象计数，达到 180000 时停止试玩准备。性能报告中的采样窗口无法替代这次运行时计数。"));
         results.Add(new("playtest", "info", "SinglePlayer", "普通试玩的房间状态",
             "本体在保存前检查房间状态，多人试玩中会阻止单人试玩。本次检查只读取离线关卡，没有建立试玩房间。"));
         Collect("risk", RiskContentValidation.Run);

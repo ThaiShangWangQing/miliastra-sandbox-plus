@@ -7,7 +7,8 @@ internal static class TrialModeValidation
         return mode == -1 ? 0 : mode; // 668393's uninitialized sentinel returns SelfDefineAvatar.
     }
 
-    internal static int Limit(int mode) => mode == 1 ? 4 : 8;
+    // 7.3 slots 728023 -> 628935 -> 239172 -> 239145: mode 1 uses 4, otherwise 16.
+    internal static int Limit(int mode) => mode == 1 ? Rules73.ClassicPlayers : Rules73.MaxPlayers;
     internal static string ModeLabel(int mode) => mode switch {
         0 => "自定义角色模式", 1 => "原生角色模式", _ => $"模式值 {mode}" };
 
@@ -33,6 +34,8 @@ internal static class TrialModeValidation
             rows.Add(new("playtest", "unavailable", "6109", title, $"关卡模式 {mode} 不在同版的两个具名模式中。"));
             return;
         }
+        // Slot 728027 -> 627260 uses the low-byte flags assembled by 627251.
+        // The allowed-mode sets below are from the 266 rows of 7.3 BeyondGlobal f10.f2.
         int graphs = 0, nodes = 0, failures = 0;
         foreach (var section in sections[10])
         foreach (var record in Proto.Fields(section).Where(f => f.Field is 1 or 4 && f.Body != null))
@@ -56,19 +59,20 @@ internal static class TrialModeValidation
             if (invalid.Count == 0) continue;
             failures++;
             rows.Add(new("playtest", "error", "6109", "节点图不适用于当前玩法模式",
-                $"{ModeLabel(mode)}下，资源族 {family} 的以下节点超出同版适用范围：{string.Join("、", invalid)}。",
+                $"{ModeLabel(mode)}下，资源族 {family} 的以下节点命中 7.3 模式限制表：{string.Join("、", invalid)}。",
                 Wire.Num(key, 5).ToString(), Proto.Records(graph, 2).LastOrDefault() is byte[] name
                     ? System.Text.Encoding.UTF8.GetString(name) : null,
                 family.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
         rows.Add(new("playtest", graphs == 0 || failures != 0 ? "info" : "passed", "6109", title,
-            $"{ModeLabel(mode)}。在原生筛选的 7 个图族中检查 {graphs} 张图、{nodes} 个节点，{failures} 张包含不适用节点。"));
+            $"{ModeLabel(mode)}。按 7.3 适用的 7 个图族和 266 条模式配置检查 {graphs} 张图、{nodes} 个节点，{failures} 张包含不适用节点。"));
     }
 
     internal static void PlayerGroups(byte[] root, ILookup<int, byte[]> sections, List<ValidationRow> rows)
     {
         void Result(string status, string detail) => rows.Add(new("playtest", status, "6108", "当前人数设置的分组", detail));
         int mode = Mode(root);
+        if (mode is not (0 or 1)) { Result("unavailable", $"未知玩法模式 {mode}，无法确定本次人数上限。"); return; }
         var (source, groups) = ReadMatchGroups(sections);
         if (source == GroupSource.Session)
         {

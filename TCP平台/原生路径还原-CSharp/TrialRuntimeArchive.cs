@@ -13,8 +13,8 @@ internal static class TrialRuntimeArchive
         long groups = rank != null ? Proto.Records(rank, 501).LongCount() : config != null ? 1 : 0;
         long floor = RankWireFloor(groups);
         foreach (var (code, limit, title) in new[] {
-            ("6106", 3L << 20, "默认载荷参与的试玩关卡消息"),
-            ("6105", 20L << 20, "含原载荷的试玩关卡消息") })
+            ("6106", (long)Rules73.ServerMiB << 20, "默认载荷参与的试玩关卡消息"),
+            ("6105", (long)Rules73.RuntimeMiB << 20, "含原载荷的试玩关卡消息") })
         {
             string prefix = config == null ? "本关省略段位配置表，不能由存档确定当前计分组数。"
                 : $"本关普通试玩收集 {groups} 个段位计分组，仅计这些嵌套记录及其容器，消息已至少占 {floor} 字节。";
@@ -44,7 +44,7 @@ internal static class TrialRuntimeArchive
             uint Word(int offset) => BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(offset, 4));
             if (file.Length < 24 || Word(0) != file.Length - 4 || Word(4) != 1 ||
                 Word(8) != 806 || Word(12) != 4 || Word(16) != file.Length - 24 || Word(file.Length - 4) != 1657)
-                throw new InvalidDataException("文件头、尾或内层长度未匹配已核实的 7.2 GIR 类型 4 归档。");
+                throw new InvalidDataException("文件头、尾或内层长度未匹配已核实的 GIR 类型 4 归档。");
             int end = file.Length - 4, offset = 20, payloadWire = 0, payloadBytes = 0;
             ulong? levelId = null, version = null;
             var seen = new HashSet<int>();
@@ -82,8 +82,8 @@ internal static class TrialRuntimeArchive
                 archiveFileBytes = file.Length, archiveBodyBytes = archiveLength,
                 payloadContentBytes = payloadBytes, payloadWireBytes = payloadWire, bodyWithoutPayloadFieldBytes = withoutPayload,
                 comparisons = new[] {
-                    new { code = "6106", bytes = withoutPayload, limitBytes = 3 * 1024 * 1024, atOrAboveLimit = withoutPayload >= 3 * 1024 * 1024 },
-                    new { code = "6105", bytes = archiveLength, limitBytes = 20 * 1024 * 1024, atOrAboveLimit = archiveLength >= 20 * 1024 * 1024 }
+                    new { code = "6106", bytes = withoutPayload, limitBytes = Rules73.ServerMiB * 1024 * 1024, atOrAboveLimit = withoutPayload >= Rules73.ServerMiB * 1024 * 1024 },
+                    new { code = "6105", bytes = archiveLength, limitBytes = Rules73.RuntimeMiB * 1024 * 1024, atOrAboveLimit = archiveLength >= Rules73.RuntimeMiB * 1024 * 1024 }
                 },
                 note = "测量指定远端版本归档中的 wire 字节。6106 对照移除完整 f8，6105 对照保留 f8。当前本地关卡的原生试玩构建及两遍序列化需独立核验。"
             }));

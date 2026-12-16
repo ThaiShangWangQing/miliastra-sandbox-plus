@@ -84,9 +84,17 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
     private async Task<JsonObject> Execute(JsonObject req,string fingerprint)
     {
         string action=Text(req,"action");
+        if(action=="info")
+        {
+            var gil = req["withLoadLimits"]?.GetValue<bool>() == true ? ContentValidation.ReadFile(levelPath) : null;
+            var info = Ok(new{instance,levelPath,accountDirectory=level.AccountDirectory,port,pid=Environment.ProcessId,
+                connections=Peers.Count,wpfRegistered=EditorLifetime.ConnectedEditor!=null,canvasProtocol=2,backend="r3.22"},
+                instance,gil == null ? CurrentRevision() : ContentValidation.Digest(gil));
+            if (gil != null)
+                info["data"]!["loadLimits"] = JsonSerializer.SerializeToNode(LoadLimits.Read(gil).Describe());
+            return info;
+        }
         string rev=CurrentRevision();
-        if(action=="info") return Ok(new{instance,levelPath,accountDirectory=level.AccountDirectory,port,pid=Environment.ProcessId,
-            connections=Peers.Count,wpfRegistered=EditorLifetime.ConnectedEditor!=null,canvasProtocol=2,backend="r3.21"},instance,rev);
         if(action=="close")
         {
             if(!Peers.IsEmpty)

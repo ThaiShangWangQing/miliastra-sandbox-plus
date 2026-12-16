@@ -153,5 +153,5 @@ async def main(args):
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("level",type=Path)
-    parser.add_argument("--exe",type=Path,default=HERE.parent/"原生路径还原-CSharp/bin/r3.21/NativeSession.exe")
+    parser.add_argument("--exe",type=Path,default=HERE.parent/"原生路径还原-CSharp/bin/r3.22/NativeSession.exe")
     asyncio.run(main(parser.parse_args()))

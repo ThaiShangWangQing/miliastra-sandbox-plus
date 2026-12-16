@@ -6,6 +6,12 @@
 
 > 非官方项目，与 miHoYo / HoYoverse 无关。仓库不包含游戏客户端或完整的编辑器程序。部署脚本从本机游戏安装目录复制编辑器，并用游戏提供的 `beyond_pkg_version` 清单校验副本。随仓库提供的辅助数据见[运行数据说明](#随仓库发布的运行数据)。
 
+**[下载千星沙箱 Plus v1.12.0](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.12.0)**　适配**国服千星沙箱（WPF 节点图编辑器）7.3.0.49816948**，对应《原神》国服 7.3.0，适用于 Windows 10/11 x64。
+
+请下载以 `win-x64.zip` 结尾的预编译包，完整解压到新目录，依次双击 `首次部署.cmd` 和 `启动编辑器.cmd`。首次部署会读取本机安装的匹配版编辑器。可在游戏根目录 `config.ini` 中核对 `wpf_version`。使用千星沙箱 7.2.0.49085326 时请下载 [v1.11.0](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.11.0)。
+
+[更新与修复](发行说明.md) · [7.3 适配范围和回退](7.3适配说明.md)
+
 ## 项目设计用途
 
 - **离线开发**。在 Windows 上打开本地关卡，编辑节点图时无需启动游戏。
@@ -52,13 +58,15 @@
 
 ### 负载检测
 
-选择已有的负载报告和玩家，再点击异常时刻，可以对照前后五秒的负载变化、现场截图和对象明细。曲线、指标卡片和详情表会随窗口尺寸调整。离线编辑器可查看历史采样，新的运行数据仍需在游戏中采集。
+选择已有的负载报告和玩家，再点击异常时刻，可以对照前后五秒的负载变化、现场截图和对象明细。曲线、指标卡片和详情表会随窗口尺寸调整。离线编辑器可查看历史采样，新版保留全局和服务器两种模式。可切换节点图占用与系统占用，并查看时间窗口和时刻截图。旧报告缺少服务器明细时，该页会保持空白。新的运行数据仍需在游戏中采集。
+
+客户端负载列表的分母读取当前关卡「基础配置 → 负载设置」。高、中、低分别显示 4000、2000、1000，采样时达到该值的 60% 开始告警，曲线上两条红线对应 100% 和 150%。列表沿用采样时的异常标记。同一历史报告换关卡查看时，分母可以变化，原始记录保持不变。
 
 ![负载检测窗口展示异常时刻、趋势图、现场截图及对象负载占比](docs/screenshots/load-monitor.png)
 
 ### MCP 接口
 
-Codex、Claude Code、VS Code 等客户端可用 stdio 或 Streamable HTTP 接入同一关卡。当前版本为 **MCP 1.8.0 / NativeSession r3.21 / WPF 扩展 r1.11.0**，已与国服 `7.2.0.49085326` 编辑器联调。
+Codex、Claude Code、VS Code 等客户端可用 stdio 或 Streamable HTTP 接入同一关卡。当前版本为 **MCP 1.9.0 / NativeSession r3.22 / WPF 扩展 r1.12.0**，已与国服 `7.3.0.49816948` 编辑器联调。
 
 服务提供 **23 个工具、5 个资源模板和 109 项可发现操作**，其中 48 项支持事务。工具是客户端直接调用的入口，例如 `editor_invoke`。操作是通过这些入口执行的具体任务，例如 `folder.search`。按会话查询 `editor_operations` 可查看哪些操作当前可用。
 
@@ -77,6 +85,10 @@ Codex、Claude Code、VS Code 等客户端可用 stdio 或 Streamable HTTP 接�
 结构体类型设计、完整控件布局、整关规则编辑和实际运行节点图仍依赖游戏内相应功能。查看[接入示例](#接入-mcp)、[完整操作说明](TCP平台/MCP/README.md)或[机器可读接口契约](TCP平台/MCP/编辑器接口契约.json)。
 
 ## 一键部署到新设备
+
+Windows 预编译包已包含 .NET、Python 和 MCP 依赖。双击 `首次部署.cmd` 即可，无需安装 SDK。若未自动识别安装目录，请参阅[首次部署说明](发行说明.md)。
+
+### 从源码构建
 
 适用于 Windows 10/11 x64。请先安装《原神》及千星奇域编辑器（`<游戏目录>\BeyondAssets\BeyondAssistEditor`），并准备 .NET 10 SDK 或更高版本。使用关卡列表或 MCP 时还需要 Python 3.10 或更高版本。
 
@@ -100,7 +112,7 @@ cd miliastra-sandbox-plus
 2. 读取编辑器文件清单，比对 `BeyondEditor.dll` 的 MD5 和 `TCP平台/WpfCanvas/editor-profile.json` 中的版本指纹。版本不匹配时停止部署。
 3. 在临时副本中移除清单外的旧扩展。若安装目录保留了同版原文件备份，则按 MD5 补齐副本内缺失或有变化的文件。游戏安装目录保持原样。
 4. 补入节点定义索引和目录数据。按随包环境、本机 MCP 虚拟环境和系统 Python 的顺序查找解释器。
-5. 构建 `TCP平台/WpfCanvas/bin/r1.11.0/OfflineCanvas.dll` 和 `TCP平台/原生路径还原-CSharp/bin/r3.21/NativeSession.exe`，运行 `--check-editor` 核对原生符号。
+5. 构建 `TCP平台/WpfCanvas/bin/r1.12.0/OfflineCanvas.dll` 和 `TCP平台/原生路径还原-CSharp/bin/r3.22/NativeSession.exe`，运行 `--check-editor` 核对原生符号。
 6. 生成 `文件清单.json`。可用 `python verify_files.py` 复查清单中的文件。
 
 | 参数 | 作用 |
@@ -116,10 +128,10 @@ cd miliastra-sandbox-plus
 
 ## 接入 MCP
 
-首次部署时加上 `-InstallMcp`。已安装依赖时，只需运行配置生成脚本，选择 `Codex`、`Claude` 或 `VSCode`。把输出加入对应客户端的 MCP 配置。移动项目目录后应重新生成配置。
+使用 Windows 预编译包时，在解压目录运行 `.\生成MCP配置.ps1 -Client Codex`，也可选择 `Claude` 或 `VSCode`。从源码构建且尚未安装依赖时，先运行 `.\部署.ps1 -InstallMcp -Client Codex`。将输出加入对应客户端的 MCP 配置。移动项目目录后请重新生成配置。
 
 ```powershell
-.\部署.ps1 -InstallMcp -Client Codex
+.\生成MCP配置.ps1 -Client Codex
 .\生成MCP配置.ps1 -Client Claude
 .\生成MCP配置.ps1 -Client VSCode
 ```
@@ -145,6 +157,8 @@ cd miliastra-sandbox-plus
 WPF 注释和整理操作默认保留在画布中。传入 `save: true` 或单独调用 `graph.save` 后，检查返回的 `saved` 和 `verifiedLevelSha256`，确认已落盘。
 
 ## 环境要求
+
+预编译包只需要下表第一项。其余两项用于从源码部署。
 
 | 组件 | 用途 |
 | --- | --- |

@@ -3,9 +3,9 @@ using System.Text;
 internal static class TrialMapValidation
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
-    // Both CN 7.2 build-matched process snapshots contain the same UInt32 text at
-    // key 2843, array index 0. 654891's fallback is also 20 MiB.
-    private const long VerifiedLimit = 20L << 20;
+    // CN 7.3 slot 374205 reads the map limit using
+    // key 2843, array index 0, with a fallback of 20 MiB. Slot 374199 uses signed >.
+    private const long VerifiedLimit = (long)Rules73.MapMiB << 20;
     private static ValidationRow Result(string status, string message) =>
         new("playtest", status, "6110", "地图图片资源总量", message);
 
@@ -40,8 +40,8 @@ internal static class TrialMapValidation
             length = checked(length + (textForm ? Utf8.GetCharCount(data) : data.Length));
         }
         if (ids.Count == 0) return Result("info", "关卡资源表内没有 MapImage 类型的图片，原生图片集合为空时跳过 6110。");
-        string amount = $"按存档还原 {ids.Count} 张地图图片，原生计量合计 {length:N0}。国服 7.2 已核实上限为 20 MiB。";
-        if (length <= VerifiedLimit) return Result("passed", amount + "未超过上限，6110 不会触发。");
+        string amount = $"按存档还原 {ids.Count} 张地图图片，原生计量合计 {length:N0}。国服 7.3 基础表上限为 {Rules73.MapMiB} MiB。";
+        if (length <= VerifiedLimit) return Result("passed", amount + "未超过上限，按该项比较不会触发 6110。");
         return Result("unavailable", amount + $"超出 {length - VerifiedLimit:N0} 个计量单位。是否触发 6110 还需本体开关 6630 及本轮配置标志。");
     }
 }

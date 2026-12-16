@@ -31,19 +31,34 @@ internal static class EditorCommands
         ?? throw new InvalidOperationException("当前画布没有可写历史");
     internal static int Index(object history) => (int)Call(history, EditorProfile.Get("historyIndex"))!;
 
-    private static object Resolve(uint family, uint id, bool compound)
+    // Connecting the TCP socket precedes the first 1017 being applied to the registry.
+    // Only wait for the first model, without blocking the WPF dispatcher or retrying an edit.
+    private static bool registryReady;
+    internal static object? LookupGraph(uint family, uint id, int kind)
     {
         var editor = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == "BeyondEditor");
         var manager = editor.GetType(EditorProfile.Get("windowManager"), true)!;
         var keyType = manager.GetMethod(EditorProfile.Get("openGraphKey"))!.GetParameters()[0].ParameterType;
         var constructor = keyType.GetConstructors(Instance).Single(c => c.GetParameters().Length == 4);
         var part = constructor.GetParameters()[0].ParameterType;
-        var key = constructor.Invoke([Enum.ToObject(part, compound ? 10001 : 10000),
-            Enum.ToObject(part, family), Enum.ToObject(part, compound ? 22001 : 21001), id]);
-        var model = Call(key, EditorProfile.Get(compound ? "definitionKeyLookup" : "graphKeyLookup"));
+        var key = constructor.Invoke([Enum.ToObject(part, kind == 22001 ? 10001 : 10000),
+            Enum.ToObject(part, family), Enum.ToObject(part, kind), id]);
+        return Call(key, EditorProfile.Get(kind == 22001 ? "definitionKeyLookup" : "graphKeyLookup"));
+    }
+
+    private static async Task<object> ResolveAsync(uint family, uint id, bool compound, CancellationToken token)
+    {
+        int kind = compound ? 22001 : 21001;
+        var model = LookupGraph(family, id, kind);
+        for (int attempt = 0; !registryReady && model == null && attempt < 40; attempt++)
+        {
+            await Task.Delay(200, token);
+            model = LookupGraph(family, id, kind);
+        }
         if (model == null) throw new InvalidOperationException($"当前编辑器中没有对应的{(compound ? "复合定义" : "节点图")} {family}/{id}");
         if (compound && Call(model, EditorProfile.Get("compoundImplementation")) == null)
             throw new InvalidDataException("该定义没有可编辑的复合实现图");
+        registryReady = true;
         return model;
     }
 
@@ -146,7 +161,7 @@ internal static class EditorCommands
         }
         uint family = Id(Text(args, "family")), id = Id(Text(args, "id"));
         bool compound = args.TryGetProperty("compound", out var isCompound) && isCompound.GetBoolean();
-        var graph = Resolve(family, id, compound);
+        var graph = await ResolveAsync(family, id, compound, token);
         ContentValidation.Hide(window);
         var canvas = ExistingCanvas(graph) ?? await GraphExport.Open(graph);
         await Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle, token);
