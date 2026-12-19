@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <StartupObject>WpfComments</StartupObject>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NuGetAudit>false</NuGetAudit>
+    <Canvas>../../TCP平台/WpfCanvas</Canvas>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Build the same internal types without opening the editor or its IPC server. -->
+    <Compile Include="$(Canvas)/*.cs" />
+    <Compile Include="$(Canvas)/../原生路径还原-CSharp/EditorCompatibility.cs;$(Canvas)/../原生路径还原-CSharp/ValidationRow.cs" />
+    <None Include="$(Canvas)/editor-profile.json" Link="editor-profile.json" CopyToOutputDirectory="PreserveNewest" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <KnownFrameworkReference Update="@(KnownFrameworkReference)" TargetingPackVersion="8.0.30" />
+  </ItemGroup>
+</Project>

@@ -78,6 +78,12 @@ internal static class EditorLifetime
     private static async Task StopOnExitAsync(Process editor, CancellationTokenSource shutdown)
     {
         await editor.WaitForExitAsync();
-        shutdown.Cancel();
+        try
+        {
+            // Only this worker owned the editor connection. The bootstrap process can exit much earlier.
+            Console.Error.WriteLine($"WPF worker pid={editor.Id} exit={editor.ExitCode} (0x{editor.ExitCode:X8})");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception) { }
+        finally { shutdown.Cancel(); }
     }
 }

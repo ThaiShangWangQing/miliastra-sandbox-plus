@@ -65,6 +65,7 @@ if (Test-Path -LiteralPath $portableDotnet) { $env:DOTNET_ROOT_X64=$portableDotn
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\运行环境\Python\python.exe')) { $env:BEYOND_MCP_DATA=Join-Path $bundle '数据' }
 $LevelFile = (Get-Item -LiteralPath $LevelFile).FullName
 $Editor = (Get-Item -LiteralPath $Editor).FullName
+Assert-BeyondPreloadAssets -EditorDir (Split-Path -Parent $Editor) -Profile (Get-BeyondEditorProfile)
 $serviceExe = (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'bin\r3.22\NativeSession.exe')).FullName
 $match = [regex]::Match($LevelFile,'\\([0-9]+)\\Beyond_Local_Save_Level\\',[Text.RegularExpressions.RegexOptions]::IgnoreCase)
 if ($Uid -and $match.Success -and $Uid -ne $match.Groups[1].Value){throw '指定 UID 与存档所在账号不一致'}
@@ -136,10 +137,21 @@ try {
         $hostStart.CreateNoWindow=$true
         $hostStart.EnvironmentVariables['BEYOND_SESSION_LOGS']=$LogDirectory
         $hostStart.EnvironmentVariables['BEYOND_EDITOR_TRACE']=([int]$TraceSession.IsPresent).ToString()
+        $launchUtc=[DateTime]::UtcNow
         $service=[Diagnostics.Process]::Start($hostStart)
         $deadline = (Get-Date).AddSeconds(30)
         do {
-            if ($service.HasExited) { throw "TCP 服务启动失败，退出码 $($service.ExitCode)。" }
+            if ($service.HasExited) {
+                $reason = "TCP 服务启动失败，退出码 $($service.ExitCode)。"
+                # PID 可能被复用，只报告本次启动写出的日志。
+                $log = Get-ChildItem -LiteralPath $LogDirectory -Filter "NativeSession-*-$($service.Id).err.log" -File -ErrorAction SilentlyContinue |
+                    Where-Object { $_.LastWriteTimeUtc -ge $launchUtc } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+                if ($log) {
+                    $tail = Get-Content -LiteralPath $log.FullName -Encoding UTF8 -Tail 12 -ErrorAction SilentlyContinue
+                    $reason += "`n$($log.FullName)`n" + ($tail -join "`n")
+                }
+                throw $reason
+            }
             $ready = Get-NetTCPConnection -OwningProcess $service.Id -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
             if (!$ready) { Start-Sleep -Milliseconds 200 }
         } until ($ready -or (Get-Date) -gt $deadline)

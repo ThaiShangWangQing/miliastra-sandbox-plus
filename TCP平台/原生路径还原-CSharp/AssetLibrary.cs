@@ -45,10 +45,11 @@ internal sealed class AssetLibrary(string directory)
                     entries.Add((path,revision));
                 }
                 if(result.Length+fileEntries.Length>67108854) throw new InvalidDataException("GIA catalog exceeds frame limit");
+                EditorWire.Check(1020,fileEntries.GetBuffer().AsSpan(0,(int)fileEntries.Length));
                 fileEntries.WriteTo(result);
                 discovered.AddRange(entries);
             }
-            catch(Exception ex) when(ex is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
+            catch(Exception ex) when(ex is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or OverflowException)
             { Console.Error.WriteLine($"{Path.GetFileName(path)}: {ex.Message}"); }
         }
         items=discovered;

@@ -80,6 +80,7 @@ internal sealed partial class LevelEdits(string path)
     private readonly LevelBackups backups=new(Path.GetFullPath(path));
     private readonly object gate = new();
     internal SaveSessionReceipt? SaveObservation { get; init; }
+    internal volatile string? RecoveryError;
     internal string? AccountDirectory
     {
         get
@@ -114,7 +115,7 @@ internal sealed partial class LevelEdits(string path)
     {
         while(!token.IsCancellationRequested){
             var delay=LevelBackups.Interval;
-            try{delay=WithFileLock(()=>backups.Checkpoint(DateTimeOffset.UtcNow));}
+            try{if(RecoveryError==null) delay=WithFileLock(()=>backups.Checkpoint(DateTimeOffset.UtcNow));}
             catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){Console.Error.WriteLine($"关卡备份维护失败 {ex.Message}");}
             try{await Task.Delay(delay,token);}catch(OperationCanceledException) when(token.IsCancellationRequested){break;}
         }
@@ -139,7 +140,12 @@ internal sealed partial class LevelEdits(string path)
             data.AsSpan(data.Length-4).CopyTo(output.AsSpan(output.Length-4));
             BinaryPrimitives.WriteInt32BigEndian(output,output.Length-4);
             BinaryPrimitives.WriteInt32BigEndian(output.AsSpan(16),root.Length);
-            _=Snapshot.Load(file,output);
+            try { _=Snapshot.Load(file,output); }
+            catch (InvalidDataException ex)
+            {
+                if (!preview) SaveObservation?.Publish(revision, false, "关卡未写入，" + ex.Message);
+                throw;
+            }
             if(preview) return SHA256.HashData(output);
             string id=Guid.NewGuid().ToString("N");
             string tmp=file+"."+id+".tmp";

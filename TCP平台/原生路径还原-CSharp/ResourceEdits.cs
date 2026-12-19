@@ -5,13 +5,24 @@ internal sealed partial class LevelEdits
         lock(gate)
         {
             string path=file+".logsettings.pb";
-            var settings=File.Exists(path)?File.ReadAllBytes(path):[];
-            return Wire.Blob(1,settings);
+            if (!File.Exists(path)) return Wire.Blob(1,[]);
+            try
+            {
+                var packet=Wire.Blob(1,File.ReadAllBytes(path));
+                EditorWire.Check(3003,packet);
+                return packet;
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                Console.Error.WriteLine($"跳过 {Path.GetFileName(path)}: {ex.Message}");
+                return Wire.Blob(1,[]);
+            }
         }
     }
 
     internal void SetLogSettings(byte[] request)
     {
+        EditorWire.Check(3003,request);
         var value=Wire.One(request,1);
         _=Wire.Raw(value).Count();
         lock(gate)

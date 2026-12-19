@@ -145,6 +145,8 @@ def launch_owned(args):
     if existing and (not args.get("openWpf", True) or existing[0]["connections"]):
         return existing[0]
     if args.get("openWpf", True):
+        if existing and existing[0].get("recoveryError"):
+            raise Failure("RECOVERY_REQUIRED", existing[0]["recoveryError"])
         cmd = [POWERSHELL, "-NoProfile", "-ExecutionPolicy","RemoteSigned","-File", str(HOST/"启动离线编辑器.ps1"), "-LevelFile", str(path)]
         if args.get("uid"):
             cmd += ["-Uid", args["uid"]]

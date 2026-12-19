@@ -141,15 +141,9 @@ internal static class CanvasComments
             {
                 var wrapper = item.Wrapper;
                 var value = wrapper.GetType().GetProperty("Value")!;
-                // A style or size change has no native text delta. Keep it undoable by
-                // recording two text edits in the same transaction, ending on the old text.
+                // Recording the property is enough for a style-only undo step.
                 Call(history, EditorProfile.Get("recordProperty"), item.Record, wrapper);
-                if (content == item.Plain)
-                {
-                    value.SetValue(wrapper, content+"\u200B");
-                    Call(history, EditorProfile.Get("recordProperty"), item.Record, wrapper);
-                }
-                value.SetValue(wrapper, content);
+                if (content != item.Plain) value.SetValue(wrapper, content);
                 if (item.Plain != content) throw new InvalidOperationException("原生注释正文回读失败");
             }
         });

@@ -172,7 +172,12 @@ internal static class NoteStyles
             data[key]=runs;
             data[VersionKey(key,text)]=runs;
         }
-        else data.Remove(key);
+        else
+        {
+            data.Remove(key);
+            // Undo to plain text must not reload the formatting just removed.
+            data.Remove(VersionKey(key,text));
+        }
     });
 
     internal static void SetComment(string key, List<NoteRun>? runs, (double Width, double Height)? frame) =>

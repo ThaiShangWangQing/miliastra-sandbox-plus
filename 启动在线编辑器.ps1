@@ -57,13 +57,9 @@ $checks=@($official)
 if ($Mode -eq 'Connect' -or ($Mode -eq 'Check' -and (Test-Path -LiteralPath $copy))) {$checks+=$copy}
 foreach($path in $checks){
     $dll=[IO.Path]::ChangeExtension($path,'.dll')
-    $hasher=[Security.Cryptography.MD5]::Create()
-    try {
-        $inputStream=[IO.File]::OpenRead($dll)
-        try {$md5=[BitConverter]::ToString($hasher.ComputeHash($inputStream)).Replace('-','')}
-        finally {$inputStream.Dispose()}
-    } finally {$hasher.Dispose()}
+    $md5=(Get-BeyondDeploymentHash -LiteralPath $dll -Algorithm MD5).Hash
     if($md5 -ne $profile.editorDllMd5){throw "千星沙箱指纹不匹配 $dll，请更新项目。"}
+    Assert-BeyondPreloadAssets -EditorDir (Split-Path -Parent $path) -Profile $profile -Official:($path -eq $official)
     foreach($component in @('MiliastraGameCanvas73.dll','OfflineCanvas.dll')){
         $result=& $runtime (Join-Path $canvasDir $component) --check-editor $dll (Join-Path $canvasDir 'editor-profile.json')
         if ($LASTEXITCODE -ne 0 -or !($result|ConvertFrom-Json).compatible){throw "扩展符号不兼容 $component $result"}

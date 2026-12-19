@@ -90,6 +90,7 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
             var info = Ok(new{instance,levelPath,accountDirectory=level.AccountDirectory,port,pid=Environment.ProcessId,
                 connections=Peers.Count,wpfRegistered=EditorLifetime.ConnectedEditor!=null,canvasProtocol=2,backend="r3.22"},
                 instance,gil == null ? CurrentRevision() : ContentValidation.Digest(gil));
+            if (level.RecoveryError != null) info["data"]!["recoveryError"] = level.RecoveryError;
             if (gil != null)
                 info["data"]!["loadLimits"] = JsonSerializer.SerializeToNode(LoadLimits.Read(gil).Describe());
             return info;
@@ -127,6 +128,18 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
         if (action == "backup.create")
         {
             var receipt = Ok(level.Backup(rev, req["label"]?.GetValue<string>() ?? "手动备份"), instance, rev);
+            receipts.Add(requestId!, (fingerprint,receipt));
+            return receipt;
+        }
+        // A broken current snapshot must not prevent checking or restoring a sound backup.
+        if (level.RecoveryError is string reason)
+        {
+            if (action != "backup.restore") return Error("RECOVERY_REQUIRED", reason);
+            bool preview = req["preview"]?.GetValue<bool>() ?? false;
+            var restored = level.Restore(rev,Text(req,"id"),preview);
+            if (!preview) level.RecoveryError = null;
+            restored["uiSync"]="no_peer";
+            var receipt = Ok(restored,instance,preview ? rev : Text(restored,"candidateRevision"));
             receipts.Add(requestId!, (fingerprint,receipt));
             return receipt;
         }

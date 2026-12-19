@@ -5,6 +5,18 @@ using System.Net.Sockets;
 using Microsoft.Win32;
 
 if(args is ["--check-editor",var dll,var profile])return EditorCompatibility.Check(dll,profile);
+if(args is ["--check-level", var inputLevel])
+{
+    try
+    {
+        var checkedLevel=new LevelEdits(inputLevel).Open();
+        Console.WriteLine($"关卡快照协议校验通过，{checkedLevel.Packets.Count} 个数据包。");
+        return 0;
+    }
+    catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or
+        InvalidOperationException or OverflowException or ArgumentException)
+    { Console.Error.WriteLine(ex.Message); return 2; }
+}
 if(args.Length > 0 && args[0] == "--inspect-trial-archive")
 {
     if(args is [_,var archive]) return TrialRuntimeArchive.Command(archive);
@@ -31,7 +43,18 @@ int port = args.Length >= 2 ? int.Parse(args[1]) : 0;
 using var saveReceipt = SaveSessionReceipt.ForHost(args[0]);
 var level = new LevelEdits(args[0]) { SaveObservation = saveReceipt };
 level.RecoverRestore();
-_ = level.Open();
+try
+{
+    _ = level.Open();
+}
+catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or
+    InvalidOperationException or OverflowException or ArgumentException)
+{
+    Console.Error.WriteLine($"关卡无法载入，请检查存档副本或恢复备份。{ex.Message}");
+    if (args is not [_, "0"] || ex is not InvalidDataException) return 2;
+    // A headless MCP session can still list and restore a validated backup.
+    level.RecoveryError = ex.Message;
+}
 using var server = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
 server.Bind(new IPEndPoint(IPAddress.Loopback,port));
 int actualPort = ((IPEndPoint)server.LocalEndPoint!).Port;
@@ -99,6 +122,7 @@ async Task Serve(Socket socket)
             if (!ready)
             {
                 if (cmd != 1001) return;
+                if (level.RecoveryError != null) return;
                 var opened=level.Open();
                 revision=opened.Revision;
                 definitionSync.Observe(opened.Packets);
@@ -113,7 +137,8 @@ async Task Serve(Socket socket)
                             }
                 await Send(stream,1002,[]);
                 ready = true;
-                foreach (var packet in opened.Packets) await Send(stream,packet.Command,packet.Body);
+                // Snapshot.Load already checked these exact bytes before the handshake.
+                foreach (var packet in opened.Packets) await stream.SendAsync(packet.Command,packet.Body);
                 var context=Wire.One(opened.Packets.Single(p=>p.Command==1022).Body,1);
                 library=new AssetLibrary(Wire.Text(context,3));
                 await Send(stream,1020,library.Refresh());
@@ -365,12 +390,18 @@ static async Task SendRecords(SessionTransport stream,string? account,string sub
             if(n<=0 || n>67108854 || n>input.Length-8) throw new InvalidDataException("Invalid log length");
             record=new byte[n];
             input.ReadExactly(record);
+            EditorWire.Check(command,record);
         }
-        catch(Exception ex) when(ex is IOException or InvalidDataException)
-        { Console.Error.WriteLine($"{Path.GetFileName(path)}: {ex.Message}"); continue; }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        { Console.Error.WriteLine($"跳过 {command} {Path.GetFileName(path)}: {ex.Message}"); continue; }
         await Send(stream,command,record);
     }
 }
 
-static Task Send(SessionTransport stream,ushort command,byte[] body,int? control=null) =>
-    stream.SendAsync(command,body,control);
+static Task Send(SessionTransport stream,ushort command,byte[] body,int? control=null)
+{
+    // Incremental resource updates (including prefab previews) can be composed
+    // after Snapshot.Load. Validate the actual frame before dispatch too.
+    if (command is 1017 or 1010) EditorWire.Check(command,body);
+    return stream.SendAsync(command,body,control);
+}

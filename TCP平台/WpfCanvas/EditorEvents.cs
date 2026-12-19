@@ -43,12 +43,17 @@ internal static class EditorEvents
             Lines.Writer.TryComplete();
             try { writer.Wait(2000); } catch(AggregateException) { }
         }
-        AppDomain.CurrentDomain.ProcessExit+=(_,_)=>Finish();
+        // This also covers a managed exit before the launcher has a TCP worker to monitor.
+        var elapsed=Stopwatch.StartNew();
+        AppDomain.CurrentDomain.ProcessExit+=(_,_)=>{
+            Log("application","ProcessExit",$"pid={Environment.ProcessId} managedExit={Environment.ExitCode} elapsedMs={elapsed.ElapsedMilliseconds}");
+            Finish();
+        };
         AppDomain.CurrentDomain.UnhandledException+=(_,e)=>Log("exception","UnhandledException",e.ExceptionObject.ToString());
         var watchers=WatchProject();
         await app.Dispatcher.InvokeAsync(()=>{
             app.DispatcherUnhandledException+=(_,e)=>Log("exception","DispatcherUnhandledException",e.Exception.ToString());
-            app.Exit+=(_,_)=>Log("application","Exit");
+            app.Exit+=(_,e)=>Log("application","Exit",$"applicationExit={e.ApplicationExitCode}");
             RegisterEvents();
             var timer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(2)};
             timer.Tick+=(_,_)=>RegisterEvents();

@@ -20,6 +20,25 @@ internal static class NoteImage
     internal static InlineUIContainer? SelectedInline;
     private static ImageFrame? selected;
 
+    // InputHitTest can return text content (Run, Hyperlink, etc.) as well as visuals.
+    // Stop at the document host so text hits never select a surrounding canvas item.
+    internal static ImageFrame? HitTest(UIElement host,Point point)
+    {
+        var hit=host.InputHitTest(point) as DependencyObject;
+        while(hit!=null && !ReferenceEquals(hit,host))
+        {
+            if(hit is ImageFrame frame)return frame;
+            if(hit is InlineUIContainer inline)return inline.Child as ImageFrame;
+            hit=hit switch
+            {
+                Visual or System.Windows.Media.Media3D.Visual3D=>VisualTreeHelper.GetParent(hit),
+                ContentElement content=>ContentOperations.GetParent(content)??(content as FrameworkContentElement)?.Parent,
+                _=>null
+            };
+        }
+        return null;
+    }
+
     internal static FrameworkElement Create(string encoded,FrameworkElement container,double? width=null,double? height=null)
     {
         byte[] bytes=Convert.FromBase64String(encoded);

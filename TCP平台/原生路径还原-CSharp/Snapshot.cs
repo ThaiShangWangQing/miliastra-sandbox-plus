@@ -23,7 +23,8 @@ internal static class Proto
         while (offset < bytes.Length)
         {
             ulong tag = ReadUInt(bytes, ref offset);
-            int field = checked((int)(tag >> 3));
+            if (tag > uint.MaxValue) throw new InvalidDataException("Field number overflow");
+            int field = (int)(tag >> 3);
             if (field == 0) throw new InvalidDataException("Field zero");
             int wire = (int)(tag & 7);
             if (wire == 0)
@@ -239,6 +240,8 @@ internal static class Snapshot
             using var flags = new MemoryStream(); Proto.UInt(flags,3,1);
             Proto.Blob(snapshot,2,flags.ToArray()); result.Add((1017,snapshot.ToArray()));
         }
+        // Also runs before replacing a GIL in CommitLocked and backup restore.
+        foreach (var (command, body) in result) EditorWire.Check(command, body);
         return result;
     }
 }

@@ -95,3 +95,33 @@ function Get-BeyondEditorProfile {
     if (!(Test-Path -LiteralPath $path)) { return $null }
     return (Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json)
 }
+
+function Get-BeyondDeploymentHash {
+    param([string]$LiteralPath, [ValidateSet('SHA256','MD5')][string]$Algorithm)
+    $hasher = if ($Algorithm -eq 'MD5') { [System.Security.Cryptography.MD5]::Create() } else { [System.Security.Cryptography.SHA256]::Create() }
+    try {
+        $stream = [System.IO.File]::OpenRead($LiteralPath)
+        try { $digest = $hasher.ComputeHash($stream) } finally { $stream.Dispose() }
+        [pscustomobject]@{ Hash = [BitConverter]::ToString($digest).Replace('-', '') }
+    } finally { $hasher.Dispose() }
+}
+
+function Assert-BeyondPreloadAssets {
+    # WPF 在连接前依次解压这两个图片包。md5 取自对应版本的 beyond_pkg_version，
+    # 离线启动时无需访问游戏目录，也不依赖 Get-FileHash。
+    param([string]$EditorDir, $Profile, [switch]$Official)
+    $repair = if ($Official) { '请先通过官方启动器修复游戏文件。' } else { '请关闭编辑器，重新运行部署脚本并加上 -Force。' }
+    $keys = [ordered]@{'assets.bin'='assetsMd5'; 'beyondeditorassets.bin'='editorAssetsMd5'}
+    foreach ($name in $keys.Keys) {
+        $key = $keys[$name]
+        if (!$Profile -or $Profile.PSObject.Properties.Name -notcontains $key -or $Profile.$key -notmatch '^[a-fA-F0-9]{32}$') {
+            throw "缺少预加载资源 $name 的版本校验值，请更新 editor-profile.json。"
+        }
+        $path = Join-Path $EditorDir ('Resource\BeyondAssets\' + $name)
+        try { $actual = (Get-BeyondDeploymentHash -LiteralPath $path -Algorithm MD5).Hash }
+        catch { throw "无法读取 WPF 预加载资源 $path。$repair $($_.Exception.GetBaseException().Message)" }
+        if ($actual -ne $Profile.$key) {
+            throw "WPF 预加载资源校验失败 $path，预期 $($Profile.$key)，实测 $actual。$repair"
+        }
+    }
+}

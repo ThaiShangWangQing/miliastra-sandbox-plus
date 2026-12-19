@@ -98,16 +98,6 @@ function Find-GameRoot {
     return $null
 }
 
-function Get-BeyondDeploymentHash {
-    param([string]$LiteralPath, [ValidateSet('SHA256','MD5')][string]$Algorithm)
-    $hasher = if ($Algorithm -eq 'MD5') { [System.Security.Cryptography.MD5]::Create() } else { [System.Security.Cryptography.SHA256]::Create() }
-    try {
-        $stream = [System.IO.File]::OpenRead($LiteralPath)
-        try { $digest = $hasher.ComputeHash($stream) } finally { $stream.Dispose() }
-        [pscustomobject]@{ Hash = [BitConverter]::ToString($digest).Replace('-', '') }
-    } finally { $hasher.Dispose() }
-}
-
 function Test-EditorTrees([string]$Dir, $Manifest) {
     <# 只核对 md5 与文件是否齐全，返回 @{ Missing = n; Mismatch = @() }。#>
     $missing = 0
@@ -186,6 +176,8 @@ function Copy-Editor([string]$Source, $Manifest) {
         if (!$restored) { [void]$unknown.Add($relative) }
     }
     if ($repaired -gt 0) { Write-Ok ('已用安装目录内的官方副本还原 ' + $repaired + ' 个被改动的文件') }
+    # 在切换目录之前挡住损坏的资源，保留原副本。
+    Assert-BeyondPreloadAssets -EditorDir $stage -Profile $profileData -Official
     if ($unknown.Count -gt 0) {
         Write-Note ('以下文件与本机游戏清单 md5 不一致且无法还原，部署后可能无法启动：' + (($unknown | Select-Object -First 5) -join '、') + '。请先用官方启动器修复游戏文件。')
     }
@@ -299,7 +291,7 @@ function New-FileManifest([string]$Label) {
         $relative = $_.FullName.Substring($ROOT.Length + 1)
         if ($relative -eq '文件清单.json') { return $false }
         foreach ($prefix in $skipPrefixes) { if ($relative.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { return $false } }
-        if ($relative -match '\\(bin|obj|\.git|\.vs)\\') { return $false }
+        if ($relative -match '\\(bin|obj|\.git|\.vs|__pycache__)\\' -or $relative -match '\.py[co]$') { return $false }
         return $true
     }
     foreach ($file in $files) {
@@ -371,8 +363,17 @@ try {
         $current = (Get-BeyondDeploymentHash -LiteralPath (Join-Path $EDITOR_DIR 'BeyondEditor.dll') -Algorithm MD5).Hash.ToLowerInvariant()
         if ($current -eq $fingerprint) { $already = $true }
     }
+    if ($SkipEditor -and !(Test-Path -LiteralPath $deployed)) { Fail '-SkipEditor 需要已存在 编辑器\BeyondEditor.exe' }
+    if ($SkipEditor -or $already) {
+        try { Assert-BeyondPreloadAssets -EditorDir $EDITOR_DIR -Profile $profileData }
+        catch {
+            if ($SkipEditor) { throw }
+            Write-Host $_.Exception.Message -ForegroundColor Yellow
+            Write-Step '正在重新校验并部署编辑器，原副本将在切换前备份。'
+            $already = $false
+        }
+    }
     if ($SkipEditor) {
-        if (!(Test-Path -LiteralPath $deployed)) { Fail '-SkipEditor 需要已存在 编辑器\BeyondEditor.exe' }
         Write-Ok '按要求跳过编辑器复制'
     } elseif ($already -and $Verify) {
         $existing = Test-EditorTrees $EDITOR_DIR $manifest
@@ -381,6 +382,9 @@ try {
     } elseif ($already) {
         Write-Ok '编辑器已部署且与游戏清单一致，跳过复制（-Force 可强制重建）'
     } else {
+        if (Get-Process -Name BeyondEditor -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $deployed }) {
+            Fail '请先保存并关闭该目录的编辑器，再重新部署。'
+        }
         Copy-Editor $EditorSource $manifest
     }
     if (Test-Path -LiteralPath $EDITOR_DIR) { Enter-NodeDefs $EditorSource }

@@ -68,7 +68,7 @@ if(!$Base){
 if (!$Base) {throw '没有选择原发行包。'}
 $item=Get-Item -LiteralPath $Base
 $Base=$item.FullName
-if(!$Destination){$Destination=Join-Path (Split-Path -Parent $Base) ($baseName+'-Online')}
+if(!$Destination){$Destination=Join-Path (Split-Path -Parent $Base) ($baseName+'-Online-r2')}
 $dest=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination).TrimEnd('\')
 if(Test-Path -LiteralPath $dest){throw "目标已存在，请指定新的空路径。保留现有目录 $dest"}
 if ($dest.Contains(';')) {throw '项目路径中不能含分号。'}
@@ -119,7 +119,7 @@ try {
         Assert-ReleaseFile $to $updated[$n]
         $hashes[$n]=$updated[$n]
     }
-    $release |Add-Member -NotePropertyName 'onlineRevision' -NotePropertyValue 'r1'
+    $release |Add-Member -NotePropertyName 'onlineRevision' -NotePropertyValue 'r2'
     $release |Add-Member -NotePropertyName 'onlineStart' -NotePropertyValue '启动在线编辑器.cmd'
     $release |Add-Member -NotePropertyName 'baseCommit' -NotePropertyValue $release.commit
     $release.psobject.Properties.Remove('commit')

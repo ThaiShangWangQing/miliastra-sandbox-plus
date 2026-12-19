@@ -13,15 +13,20 @@ ROOT = Path(__file__).resolve().parents[2]
 KIT = Path(__file__).resolve().parent
 CANVAS = "TCP平台/WpfCanvas"
 HOST = "TCP平台/原生路径还原-CSharp"
-BASE = "Miliastra-Plus-Online-1.12.0-CN-7.3.0.49816948-r1"
+BASE = "Miliastra-Plus-Online-1.12.0-CN-7.3.0.49816948-r2"
 TOP = "Plus-Online-Upgrade"
 SOURCE = [
     "README.md", "7.3适配说明.md", "在线使用说明.md", "工具/在线升级/README.md", "使用说明.md",
     "启动在线编辑器.ps1", "启动在线编辑器.cmd", "部署.ps1", "生成MCP配置.ps1",
+    "发行说明.md", "TCP平台/环境.ps1", "update_editor.py",
     "TCP平台/在线会话.ps1", "TCP平台/打包离线版.py", "TCP平台/MCP/README.md",
     "TCP平台/MCP/online_mcp.py", "TCP平台/MCP/editor_host.py",
-    HOST+"/EditorCompatibility.cs", HOST+"/启动离线编辑器.ps1",
-] + [CANVAS+"/"+name for name in (
+] + [HOST+"/"+name for name in (
+    "EditorCompatibility.cs", "启动离线编辑器.ps1", "EditorLifetime.cs", "EditorWire.cs",
+    "EditorWire73.json", "NativeSession.csproj", "Snapshot.cs", "Program.cs", "LevelEdits.cs",
+    "McpControl.cs", "ResourceEdits.cs", "AssetLibrary.cs"
+)] + [CANVAS+"/"+name for name in (
+    "CanvasComments.cs", "CommentEditor.cs", "NoteDialog.cs", "NoteImage.cs",
     "ContentValidation.cs", "EditorCommands.cs", "EditorEvents.cs", "GraphExport.cs",
     "GraphLayout.cs", "HookRouter/HookRouter.csproj", "HookRouter/StartupHook.cs",
     "NativeGraphContentValidation.cs", "NoteStyles.cs", "StartupHook.cs", "WpfCanvas.csproj",
@@ -61,7 +66,7 @@ def build(temp):
     return binaries
 
 def put(z,key,body):
-    zi=zipfile.ZipInfo(TOP+"/"+key,date_time=(2026,12,16,0,0,0))
+    zi=zipfile.ZipInfo(TOP+"/"+key,date_time=(2026,12,19,0,0,0))
     zi.compress_type=zipfile.ZIP_DEFLATED
     zi.create_system=0
     z.writestr(zi,body,compresslevel=7)
@@ -73,7 +78,7 @@ def main(output):
         payload.update({k:file_bytes(ROOT/k)for k in SOURCE})
         assert len(payload)==len({s.casefold()for s in payload})
         assert json.loads(payload[CANVAS+"/editor-profile.json"])["testedVersion"]=="CN 7.3.0.49816948"
-        manifest=dict(base="v1.12.0",revision=1,sha256={k:digest(v)for k,v in sorted(payload.items())})
+        manifest=dict(base="v1.12.0",revision=2,sha256={k:digest(v)for k,v in sorted(payload.items())})
         target=output/(BASE+".zip")
         stage=target.with_suffix(".building")
         with zipfile.ZipFile(stage,"w")as z:

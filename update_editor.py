@@ -33,6 +33,17 @@ def check(source,profile):
     if (runtime/"dotnet.exe").exists():env["DOTNET_ROOT_X64"]=str(runtime)
     subprocess.run([dotnet(),CANVAS/"OfflineCanvas.dll","--check-editor",source/"BeyondEditor.dll",profile],
                    check=True,env=env)
+    # 目录更新也可以来自没有 beyond_pkg_version 的编辑器副本。
+    binding=json.loads(profile.read_text("utf-8-sig"))
+    for name,key in (("assets.bin","assetsMd5"),("beyondeditorassets.bin","editorAssetsMd5")):
+        expected=binding.get(key)
+        if not expected:raise ValueError("请更新 editor-profile.json，缺少预加载资源校验值 "+name)
+        path=source/"Resource/BeyondAssets"/name
+        digest=hashlib.md5()
+        with path.open("rb") as file:
+            for chunk in iter(lambda:file.read(1024*1024),b""):digest.update(chunk)
+        if digest.hexdigest()!=expected.lower():
+            raise ValueError(f"WPF 预加载资源校验失败 {path}，预期 {expected}，实测 {digest.hexdigest()}")
 
 def update(source,profile,apply):
     source=source.resolve(strict=True);profile=profile.resolve(strict=True)

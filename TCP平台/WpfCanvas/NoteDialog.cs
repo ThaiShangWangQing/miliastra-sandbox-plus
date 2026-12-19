@@ -33,8 +33,8 @@ internal sealed class NoteDialog : Window
     private InlineUIContainer? contextMedia;
     private List<NoteRun> lastSnapshot=[];
     private List<NoteRun>? textBefore;
-    internal List<NoteRun>? Result {get;private set;}
-    internal List<NoteEdit> Edits {get;}=[];
+    private readonly List<NoteRun> initialSnapshot;
+    private readonly List<NoteEdit> edits=[];
 
     internal NoteDialog(List<NoteRun> runs,double defaultSize)
     {
@@ -79,7 +79,7 @@ internal sealed class NoteDialog : Window
         editor.SelectionChanged+=(_,_)=>SyncFromSelection();
         editor.PreviewKeyDown+=EditorKeyDown;
         BuildMediaMenu();
-        lastSnapshot=Snapshot();
+        initialSnapshot=lastSnapshot=Snapshot();
         UpdateStatus();
         ContentRendered+=(_,_)=>{editor.Focus();editor.CaretPosition=editor.Document.ContentStart;};
     }
@@ -124,7 +124,7 @@ internal sealed class NoteDialog : Window
             FontSize=12,Foreground=new SolidColorBrush(Color.FromRgb(132,136,144)),VerticalAlignment=VerticalAlignment.Center};
         bar.Children.Add(hint);
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
-        var ok=ButtonFor("确定",()=>{Result=Snapshot();DialogResult=true;},"保存注释");
+        var ok=ButtonFor("确定",()=>DialogResult=true,"保存注释");
         ok.IsDefault=true;
         var cancel=ButtonFor("取消",()=>DialogResult=false,"放弃本次编辑");
         cancel.IsCancel=true;
@@ -277,7 +277,7 @@ internal sealed class NoteDialog : Window
         var after=Snapshot();
         if(!after.SequenceEqual(before))
         {
-            Edits.Add(new NoteEdit(name,before,after));
+            edits.Add(new NoteEdit(name,before,after));
             lastSnapshot=after;
         }
         UpdateStatus();
@@ -292,9 +292,21 @@ internal sealed class NoteDialog : Window
         var after=Snapshot();
         if(!after.SequenceEqual(before))
         {
-            Edits.Add(new NoteEdit("输入文字",before,after));
+            edits.Add(new NoteEdit("输入文字",before,after));
             lastSnapshot=after;
         }
+    }
+    internal List<NoteEdit> PendingEdits(List<NoteRun> original)
+    {
+        FlushText();
+        var result=Snapshot();
+        // WPF materializes defaults (paragraph alignment, font size). Compare like
+        // with like, but restore the actual original runs on the very first undo.
+        if(result.SequenceEqual(initialSnapshot))return [];
+        var pending=edits.ToList();
+        if(!result.SequenceEqual(lastSnapshot))pending.Add(new NoteEdit("编辑注释",lastSnapshot,result));
+        pending[0]=pending[0] with {Before=original};
+        return pending;
     }
     private void ToggleDecoration(TextDecorationCollection decoration)
     {
@@ -354,7 +366,7 @@ internal sealed class NoteDialog : Window
         var before=Snapshot();
         if(!EditLink())return;
         var after=Snapshot();
-        if(!after.SequenceEqual(before)){Edits.Add(new NoteEdit("设置超链接",before,after));lastSnapshot=after;}
+        if(!after.SequenceEqual(before)){edits.Add(new NoteEdit("设置超链接",before,after));lastSnapshot=after;}
         UpdateStatus();
     }
     private bool EditLink()
@@ -411,17 +423,8 @@ internal sealed class NoteDialog : Window
             delete.IsEnabled=contextMedia!=null;
         };
     }
-    private InlineUIContainer? MediaUnderPointer(Point point)
-    {
-        var hit=editor.InputHitTest(point) as DependencyObject;
-        while(hit!=null)
-        {
-            if(hit is FrameworkElement element && element.GetValue(NoteImage.OwnerProperty) is InlineUIContainer media)
-                return media;
-            hit=VisualTreeHelper.GetParent(hit);
-        }
-        return null;
-    }
+    private InlineUIContainer? MediaUnderPointer(Point point)=>
+        NoteImage.HitTest(editor,point)?.GetValue(NoteImage.OwnerProperty) as InlineUIContainer;
     private InlineUIContainer? MediaAtCaret()
     {
         var before=editor.CaretPosition.GetAdjacentElement(LogicalDirection.Backward) as InlineUIContainer;
@@ -488,7 +491,6 @@ internal sealed class NoteDialog : Window
         }
         if(e.Key==Key.Enter && Keyboard.Modifiers==ModifierKeys.Control)
         {
-            Result=Snapshot();
             DialogResult=true;
             e.Handled=true;
         }
@@ -503,8 +505,7 @@ internal sealed class NoteDialog : Window
         if(status==null)return;
         var text=new TextRange(editor.Document.ContentStart,editor.Document.ContentEnd).Text
             .Replace("\r","").Replace("\n","");
-        var edits=Edits.Count+(textDirty?1:0);
-        status.Text=$"{text.Length} 个字符 · {edits} 项操作";
+        status.Text=$"{text.Length} 个字符 · {edits.Count+(textDirty?1:0)} 项操作";
     }
     private static readonly Regex WebText=new(@"https?://[^\s<>""“”]+",RegexOptions.IgnoreCase);
 

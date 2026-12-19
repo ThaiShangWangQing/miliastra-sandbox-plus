@@ -70,7 +70,6 @@ public sealed class CommentView : Border
     private int resizeEdges;
     private Point resizeStart;
     private double resizeWidth,resizeHeight,resizeScale=1;
-    private int carrier;
     private EventHandler? hostLayout;
     private string? anchor;
     private List<NoteRun>? current;
@@ -547,26 +546,16 @@ public sealed class CommentView : Border
     private static void BlockMouseMove(object sender,MouseEventArgs e)
     {
         if(sender is not TextBlock block)return;
-        if(FindImage(block,e.GetPosition(block)) is {} frame)frame.SelectFromOutside();
+        if(NoteImage.HitTest(block,e.GetPosition(block)) is {} frame)frame.SelectFromOutside();
     }
     private static void BlockMouseDown(object sender,MouseButtonEventArgs e)
     {
         if(sender is not TextBlock block)return;
-        if(FindImage(block,e.GetPosition(block)) is {} frame)
+        if(NoteImage.HitTest(block,e.GetPosition(block)) is {} frame)
         {
             frame.SelectFromOutside();
             e.Handled=true;
         }
-    }
-    private static NoteImage.ImageFrame? FindImage(TextBlock block,Point point)
-    {
-        var hit=block.InputHitTest(point) as DependencyObject;
-        while(hit!=null)
-        {
-            if(hit is NoteImage.ImageFrame frame)return frame;
-            hit=VisualTreeHelper.GetParent(hit);
-        }
-        return null;
     }
     private static TextAlignment ParseAlign(string? value)=>
         Enum.TryParse<TextAlignment>(value,true,out var alignment)?alignment:TextAlignment.Left;
@@ -646,20 +635,14 @@ public sealed class CommentView : Border
                 var before=current??[new NoteRun(Plain)];
                 var dialog=new NoteDialog(before,defaultSize){Owner=Window.GetWindow(this)};
                 if(dialog.ShowDialog()!=true)return;
-                var runs=dialog.Result!;
+                var edits=dialog.PendingEdits(before);
+                if(edits.Count==0)return;
+                var runs=edits[^1].After;
                 var text=NoteRun.NativeText(runs);
                 var key=Anchor()??throw new InvalidOperationException("无法确定当前注释所属的图");
                 // Each toolbar operation is replayed as its own native history step. The
                 // sidecar is written first so the redraw triggered by a text change sees the
                 // matching rich runs instead of falling back to plain text.
-                var edits=dialog.Edits;
-                if(edits.Count==0)
-                {
-                    // Confirm with nothing changed must not create an empty undo step.
-                    if(!runs.SequenceEqual(before)) edits.Add(new NoteEdit("编辑注释",before,runs));
-                }
-                else if(!edits[^1].After.SequenceEqual(runs))
-                    edits.Add(new NoteEdit("编辑注释",edits[^1].After,runs));
                 foreach(var edit in edits)
                 {
                     NoteStyles.Save(key,edit.After);
@@ -688,21 +671,14 @@ public sealed class CommentView : Border
         try{if(anchor!=null)NoteStyles.Save(anchor,runs);}catch(Exception ex){EditorEvents.Log("comment","RestoreSaveFailed",ex.GetBaseException().Message);}
         Render();
     }
-    internal double CarrierDelta()
-    {
-        carrier++;
-        return carrier%2==0?0.01:-0.01;
-    }
 }
 
-// Comment frames live in the sidecar file, so the native history cannot see them directly.
-// Each committed resize opens a native transaction that records the comment's position and
-// nudges it by an invisible amount, producing a normal undo step. Undo/redo then restores
-// the matching frame from this table.
+// The native editor owns text transactions. Only sidecar-only changes need a
+// named transaction from the extension. Match both to the native step on undo.
 internal static class CommentHistory
 {
     private static readonly BindingFlags Any=BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
-    private sealed record Entry(string Anchor,WeakReference<CommentView> View,
+    private sealed record Entry(WeakReference<object> Step,string Anchor,WeakReference<CommentView> View,
         double BeforeWidth,double BeforeHeight,double AfterWidth,double AfterHeight,
         List<NoteRun>? BeforeRuns,List<NoteRun>? AfterRuns);
     private sealed class State
@@ -732,6 +708,7 @@ internal static class CommentHistory
     internal static void CommitRemote(object history, string name, CommentChange change, Action edit)
     {
         var state = StateFor(history);
+        if (state.Inside) throw new InvalidOperationException("正在处理注释历史记录");
         var before = Index(history);
         state.Inside = true;
         try
@@ -770,196 +747,50 @@ internal static class CommentHistory
             var canvas=CanvasOf(owner);
             var history=canvas?.GetType().GetMethod(EditorProfile.Get("historyGetter"),Any)?.Invoke(canvas,null);
             if(history==null)return;
-            var scope=canvas!.GetType().Assembly.GetType(EditorProfile.Get("historyScope"),true);
-            var begin=scope?.GetMethod(EditorProfile.Get("beginNamedHistory"));
-            if(begin==null)return;
             var state=StateFor(history);
-            int before=Count(history);
+            if(state.Inside)throw new InvalidOperationException("正在处理注释历史记录");
+            // Count includes the redo branch. Replacing it can reduce Count even
+            // though exactly one new step was recorded.
+            int before=Index(history);
             state.Inside=true;
-            IDisposable? transaction=null;
             try
             {
-                // The comment text is a plain string property; its native setter records the
-                // change itself. Other sidecar-only edits need a small carrier change so the
-                // native stack creates a step we can attach to.
                 if(newText!=null)
                 {
-                    // A text change opens its own named step inside the text model; wrap it
-                    // so the operation label can be replaced with the user's action below.
-                    transaction=begin.Invoke(null,[history,name]) as IDisposable;
-                    var textProperty=owner.GetType().GetProperty("text");
-                    if(textProperty?.CanWrite==true) textProperty.SetValue(owner,newText);
-                    owner.GetType().GetMethod(EditorProfile.Get("finishText"),Any)?.Invoke(owner,null);
+                    // finishText opens and disposes its own snapshot. Wrapping it
+                    // in beginNamedHistory creates a nested, orphaned snapshot.
+                    owner.GetType().GetProperty("text")!.SetValue(owner,newText);
+                    EditorCommands.Call(owner,EditorProfile.Get("finishText"));
                 }
                 else
                 {
-                    transaction=begin.Invoke(null,[history,name]) as IDisposable;
-                    // Style-only operations have no native value of their own. Touching the
-                    // text wrapper twice (add/remove a zero-width space) creates real
-                    // operations inside this step so it is not pruned as an empty entry.
-                    if(!TouchText(history,owner)) Carrier(history,owner,view);
+                    // Recording the property already adds a native undo operation.
+                    // Leave text (including links) and canvas coordinates untouched.
+                    var textModel=owner.GetType().GetProperty("vmText")?.GetValue(owner)??owner;
+                    var record=EditorCommands.Call(textModel,EditorProfile.Get("commentRecord"))
+                        ??throw new InvalidOperationException("当前注释的内容模型尚未初始化");
+                    var wrapper=EditorCommands.Call(record,EditorProfile.Get("commentText"));
+                    var scope=history.GetType().Assembly.GetType(EditorProfile.Get("historyScope"),true)!;
+                    var begin=scope.GetMethod(EditorProfile.Get("beginNamedHistory"))!;
+                    using var transaction=(IDisposable)begin.Invoke(null,[history,name])!;
+                    EditorCommands.Call(history,EditorProfile.Get("recordProperty"),record,wrapper);
                 }
             }
-            finally { transaction?.Dispose();state.Inside=false; }
-            if(Count(history)<=before)
-            {
-                // Some editors do not auto-record the value; fall back to a small position
-                // carrier so a real, non-empty history step exists for this operation.
-                state.Inside=true;
-                try
-                {
-                    using var carrier=begin.Invoke(null,[history,name]) as IDisposable;
-                    Carrier(history,owner,view);
-                }
-                finally { state.Inside=false; }
-            }
-            if(Count(history)>before) RenameLast(history,name);
+            finally { state.Inside=false; }
             int index=Index(history);
-            // The history index is the counter used by Undo/Redo callbacks. Entries must be
-            // keyed by exactly that value; guessing a neighbouring title shifted every step.
-            int slot=index;
-            foreach (var k in state.RemoteEntries.Keys.Where(k => k >= slot).ToArray()) state.RemoteEntries.Remove(k);
-            state.Entries[slot]=new(anchor,new WeakReference<CommentView>(view),
+            if(index!=before+1)throw new InvalidOperationException("编辑器没有记录单独的注释变更");
+            var step=NativeStep(history,index)??throw new InvalidOperationException("找不到注释历史记录");
+            if(newText!=null)RenameLast(history,name);
+            foreach (var k in state.RemoteEntries.Keys.Where(k => k >= index).ToArray()) state.RemoteEntries.Remove(k);
+            foreach (var k in state.Entries.Keys.Where(k => k >= index).ToArray()) state.Entries.Remove(k);
+            state.Entries[index]=new(new WeakReference<object>(step),anchor,new WeakReference<CommentView>(view),
                 beforeWidth,beforeHeight,afterWidth,afterHeight,beforeRuns,afterRuns);
             state.Last=index;
-            EditorEvents.Log("comment","HistoryCommit",$"{name}: slot={slot}; index={index}; steps={Count(history)}; before={before}");
+            EditorEvents.Log("comment","HistoryCommit",$"{name}: slot={index}; index={index}; steps={Count(history)}; before={before}");
         }
         catch(Exception ex){EditorEvents.Log("comment","HistoryCommitFailed",ex.GetBaseException().Message);}
     }
 
-    // The text model keeps its text in a tracked string wrapper on the tree node. Recording
-    // that wrapper and changing it twice produces a non-empty history step while the final
-    // text is exactly the original one.
-    private static bool TouchText(object history,object owner)
-    {
-        try
-        {
-            var record=history.GetType().GetMethod(EditorProfile.Get("recordProperty"),Any);
-            var text=owner.GetType().GetProperty("text")?.GetValue(owner)?.ToString();
-            if(record==null || text==null)return false;
-            var node=owner.GetType().GetMethod(EditorProfile.Get("commentRecord"),Any)?.Invoke(owner,null);
-            var wrapper=StringWrapper(node,text);
-            if(wrapper==null)return false;
-            record.Invoke(history,[node,wrapper]);
-            if(!TryWriteString(wrapper,text+"\u200B"))return false;
-            record.Invoke(history,[node,wrapper]);
-            TryWriteString(wrapper,text);
-            return true;
-        }
-        catch(Exception ex){EditorEvents.Log("comment","TextTouchFailed",ex.GetBaseException().Message);return false;}
-    }
-    private static object? StringWrapper(object? node,string text)
-    {
-        if(node==null)return null;
-        var get=node.GetType().GetMethod(EditorProfile.Get("commentPropertyAt"),Any);
-        var countMethod=node.GetType().GetMethod(EditorProfile.Get("commentPropertyCount"),Any);
-        if(get==null || countMethod==null)return null;
-        int count=Convert.ToInt32(countMethod.Invoke(node,null));
-        for(int i=0;i<count;i++)
-        {
-            var wrapper=get.Invoke(node,[i]);
-            if(wrapper==null)continue;
-            var value=wrapper.GetType().GetProperty("Value");
-            if(value?.PropertyType==typeof(string) && string.Equals(value.GetValue(wrapper) as string,text,StringComparison.Ordinal))
-                return wrapper;
-        }
-        return null;
-    }
-    private static bool TryWriteString(object target,string value)
-    {
-        var property=target.GetType().GetProperty("Value");
-        if(property==null || property.PropertyType!=typeof(string) || !property.CanWrite)return false;
-        property.SetValue(target,value);
-        return true;
-    }
-    // Records a tiny position change through the model's own tracked property wrapper.
-    // Passing a PropertyInfo here (the old code) did not match the native signature, so
-    // the named step stayed empty and consecutive operations were pruned into one.
-    private static void Carrier(object history,object owner,CommentView view)
-    {
-        var record=history.GetType().GetMethod(EditorProfile.Get("recordProperty"),Any);
-        if(record==null)return;
-        var wrapper=PositionWrapper(owner);
-        double delta=view.CarrierDelta();
-        if(wrapper!=null)
-        {
-            record.Invoke(history,[owner,wrapper]);
-            if(TryReadDouble(wrapper,out double current) && TryWriteDouble(wrapper,current+delta))
-            {
-                var xPos=owner.GetType().GetProperty("xPos");
-                if(xPos?.CanWrite==true)xPos.SetValue(owner,current+delta);
-                return;
-            }
-        }
-        // Older profile fallback: some builds expose the wrapper as a boxed property.
-        var property=owner.GetType().GetProperty("xPos")?.GetValue(owner);
-        var value=property?.GetType().GetProperty("Value");
-        if(property==null || value?.CanWrite!=true)return;
-        record.Invoke(history,[owner,property]);
-        value.SetValue(property,Convert.ToDouble(value.GetValue(property))+delta);
-    }
-    private static object? PositionWrapper(object owner)
-    {
-        try
-        {
-            var get=owner.GetType().GetMethod(EditorProfile.Get("commentPropertyAt"),Any);
-            int count=0;
-            var countMethod=owner.GetType().GetMethod(EditorProfile.Get("commentPropertyCount"),Any);
-            if(countMethod!=null)count=Convert.ToInt32(countMethod.Invoke(owner,null));
-            else if(owner.GetType().GetField(EditorProfile.Get("commentPropertyStorage"),Any)?.GetValue(owner) is System.Collections.ICollection collection)
-                count=collection.Count;
-            if(get==null || count==0)return null;
-            var xPos=Convert.ToDouble(owner.GetType().GetProperty("xPos")?.GetValue(owner)??double.NaN);
-            object? fallback=null;
-            for(int i=0;i<count;i++)
-            {
-                var wrapper=get.Invoke(owner,[i]);
-                if(wrapper==null || !TryReadDouble(wrapper,out double value))continue;
-                if(Math.Abs(value-xPos)<0.001)
-                {
-                    fallback??=wrapper;
-                    // Prefer the wrapper whose value changes when xPos is written back to it.
-                    var copy=owner.GetType().GetProperty("yPos")?.GetValue(owner);
-                    if(copy!=null && Math.Abs(Convert.ToDouble(copy)-xPos)>0.001)return wrapper;
-                }
-            }
-            return fallback;
-        }
-        catch(Exception ex){EditorEvents.Log("comment","WrapperLookupFailed",ex.GetBaseException().Message);return null;}
-    }
-    private static bool TryReadDouble(object target,out double value)
-    {
-        value=0;
-        var property=target.GetType().GetProperty("Value");
-        if(property!=null && property.PropertyType==typeof(double))
-        {
-            value=(double)(property.GetValue(target)??0d);
-            return true;
-        }
-        var field=target.GetType().GetField("Value",Any);
-        if(field!=null && field.FieldType==typeof(double))
-        {
-            value=(double)(field.GetValue(target)??0d);
-            return true;
-        }
-        return false;
-    }
-    private static bool TryWriteDouble(object target,double value)
-    {
-        var property=target.GetType().GetProperty("Value");
-        if(property!=null && property.PropertyType==typeof(double) && property.CanWrite)
-        {
-            property.SetValue(target,value);
-            return true;
-        }
-        var field=target.GetType().GetField("Value",Any);
-        if(field!=null && field.FieldType==typeof(double))
-        {
-            field.SetValue(target,value);
-            return true;
-        }
-        return false;
-    }
     // The history step is created with the native default title; replace it with the
     // user-facing operation name so the undo list reflects what was actually done.
     private static void RenameLast(object history,string name)
@@ -1033,6 +864,11 @@ internal static class CommentHistory
             return;
         }
         if(!state.Entries.TryGetValue(index,out var entry))return;
+        if(!entry.Step.TryGetTarget(out var localStep) || !ReferenceEquals(NativeStep(history,index),localStep))
+        {
+            state.Entries.Remove(index);
+            return;
+        }
         if(entry.BeforeRuns!=null && entry.AfterRuns!=null)
         {
             var runs=undo?entry.BeforeRuns:entry.AfterRuns;
