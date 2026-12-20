@@ -6,17 +6,17 @@
 
 > 非官方项目，与 miHoYo / HoYoverse 无关。仓库不包含游戏客户端或完整的编辑器程序。部署脚本从本机游戏安装目录复制编辑器，并用游戏提供的 `beyond_pkg_version` 清单校验副本。随仓库提供的辅助数据见[运行数据说明](#随仓库发布的运行数据)。
 
-**[下载千星沙箱 Plus v1.12.0](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.12.0)**　适配**国服千星沙箱（WPF 节点图编辑器）7.3.0.49816948**，对应《原神》国服 7.3.0，适用于 Windows 10/11 x64。
+**[下载千星沙箱 Plus v1.13.0 完整包](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.13.0)**　适配**国服千星沙箱（WPF 节点图编辑器）7.3.0.49816948**，对应《原神》国服 7.3.0。适用于 Windows 10/11 x64。
 
-请下载以 `win-x64.zip` 结尾的预编译包，完整解压到新目录，依次双击 `首次部署.cmd` 和 `启动编辑器.cmd`。首次部署会读取本机安装的匹配版编辑器。可在游戏根目录 `config.ini` 中核对 `wpf_version`。使用千星沙箱 7.2.0.49085326 时请下载 [v1.11.0](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.11.0)。
+一个 ZIP 包含离线编辑器扩展、本地 TCP 服务、在线入口、MCP、知识库和运行环境。可直接安装，无需旧版、补丁或 SDK。首次部署从本机的匹配版游戏目录复制编辑器。可在游戏根目录的 `config.ini` 中查看 `wpf_version`。使用千星沙箱 7.2.0.49085326 时请下载 [v1.11.0](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.11.0)。
 
-[更新与修复](发行说明.md) · [7.3 适配范围和回退](7.3适配说明.md)
+1. 在 [Releases](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.13.0) 下载以 `win-x64.zip` 结尾的完整包，对照发布页核对 SHA-256，完整解压到本机新目录。GitHub 自动生成的 Source code 需自行构建。
+2. 双击 **首次部署.cmd**。如果检测到下载标记，查看列出的脚本，确认来源和摘要后再输入 `Y`。设备要求所有脚本签名时请遵循组织策略。详见[下载与脚本排错](使用说明.md#脚本没有数字签名或无法运行)。
+3. 离线使用 **启动编辑器.cmd**。需要在线模式时使用 **启动在线编辑器.cmd**。升级后从新目录重新生成 MCP 配置。
 
-### v1.12.0 r2 修复包与游戏在线模式
+[本版修复与备份恢复](发行说明.md) · [7.3 适配范围和回退](7.3适配说明.md)
 
-[下载 v1.12.0 r2 升级包](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/raw/main/升级包/Miliastra-Plus-Online-1.12.0-CN-7.3.0.49816948-r2.zip) · [在线升级指南与故障排查](工具/在线升级/README.md)
-
-**离线用户也请安装 r2**，其中包括富文本注释、撤销、预加载和关卡启动校验修复。解压升级包，双击 **升级在线版.cmd**，选择 v1.12.0 基础 ZIP 或其原版解压目录。程序会生成独立的 `-Online-r2` 目录，无需 SDK。离线使用直接运行新目录的 **启动编辑器.cmd**。已装 r1 时也使用原始基础包作为输入。详见[故障处理与恢复备份](发行说明.md#r2-故障处理)。
+### 游戏在线模式
 
 游戏尚未运行时使用 [启动在线编辑器.cmd](启动在线编辑器.cmd)，进入「我的奇域」打开本地关卡。游戏已在编辑关卡时，正常关闭原 WPF 后可用同一入口连接。离线模式继续使用 `启动编辑器.cmd`。操作和配置步骤见[在线使用说明](在线使用说明.md)。
 
@@ -94,7 +94,7 @@ Codex、Claude Code、VS Code 等客户端可用 stdio 或 Streamable HTTP 接�
 
 ## 一键部署到新设备
 
-Windows 预编译包已包含 .NET、Python 和 MCP 依赖。双击 `首次部署.cmd` 即可，无需安装 SDK。若未自动识别安装目录，请参阅[首次部署说明](发行说明.md)。
+Windows 预编译包已包含 .NET、Python 和 MCP 依赖。双击 `首次部署.cmd` 即可，无需安装 SDK。若未自动识别安装目录，请参阅[首次部署说明](使用说明.md#下载与部署)。
 
 ### 从源码构建
 
@@ -103,14 +103,14 @@ Windows 预编译包已包含 .NET、Python 和 MCP 依赖。双击 `首次部�
 ```powershell
 git clone https://github.com/ThaiShangWangQing/miliastra-sandbox-plus.git
 cd miliastra-sandbox-plus
-.\部署.ps1
-.\start.ps1 -ListLevels
+.\部署.cmd
+.\启动编辑器.cmd -ListLevels
 ```
 
 在列表中找到自己的关卡编号，替换下面示例中的数字。直接运行 `启动编辑器.cmd` 也可以交互选择账号和关卡。
 
 ```powershell
-.\start.ps1 -LevelId 1073741888
+.\启动编辑器.cmd -LevelId 1073741888
 ```
 
 <details>
@@ -136,18 +136,18 @@ cd miliastra-sandbox-plus
 
 ## 接入 MCP
 
-使用 Windows 预编译包时，在解压目录运行 `.\生成MCP配置.ps1 -Client Codex`，也可选择 `Claude` 或 `VSCode`。从源码构建且尚未安装依赖时，先运行 `.\部署.ps1 -InstallMcp -Client Codex`。将输出加入对应客户端的 MCP 配置。移动项目目录后请重新生成配置。
+使用 Windows 预编译包时，在解压目录运行 `.\生成MCP配置.cmd -Client Codex`，也可选择 `Claude` 或 `VSCode`。从源码构建且尚未安装依赖时，先运行 `.\部署.cmd -InstallMcp -Client Codex`。将输出加入对应客户端的 MCP 配置。移动项目目录后请重新生成配置。
 
 ```powershell
-.\生成MCP配置.ps1 -Client Codex
-.\生成MCP配置.ps1 -Client Claude
-.\生成MCP配置.ps1 -Client VSCode
+.\生成MCP配置.cmd -Client Codex
+.\生成MCP配置.cmd -Client Claude
+.\生成MCP配置.cmd -Client VSCode
 ```
 
 默认使用 stdio。需要 Streamable HTTP 时，在本机启动下列服务，将客户端连接到 `http://127.0.0.1:8765/mcp`。
 
 ```powershell
-& '.\TCP平台\MCP\启动MCP.ps1' -Transport http -Port 8765
+& '.\TCP平台\MCP\启动MCP.cmd' -Transport http -Port 8765
 ```
 
 **第一次调用可以先搜索关卡中的碰撞事件。** 用 `editor_sessions` 获取会话列表，将目标的 `instance` 传给 `editor_attach`。把返回的 `session` 填进下列参数，调用 `editor_invoke`。
@@ -203,7 +203,7 @@ NativeSession（本地 TCP 宿主、关卡读写与备份）
 
 | 路径 | 说明 |
 | --- | --- |
-| [部署.ps1](部署.ps1) | 定位、校验、复制和构建 |
+| [首次部署.cmd](首次部署.cmd) / [部署.ps1](部署.ps1) | 定位、校验、复制和构建 |
 | [start.ps1](start.ps1) / [启动编辑器.cmd](启动编辑器.cmd) | 选择账号与关卡 |
 | [TCP平台/环境.ps1](TCP平台/环境.ps1) | 查找 Python、.NET 运行时与 SDK |
 | [TCP平台/MCP](TCP平台/MCP) | MCP 服务、编辑器会话、关卡索引和验证脚本 |

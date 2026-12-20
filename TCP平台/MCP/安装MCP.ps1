@@ -10,7 +10,7 @@ $portable = Join-Path (Get-BeyondBundle) '运行环境\Python\python.exe'
 if ((Test-Path -LiteralPath $portable) -and ($python -eq (Get-Item -LiteralPath $portable).FullName)) {
     & $portable -I -B -X utf8 -c "import mcp,editor_tools;print('MCP',len(editor_tools.TOOLS),'tools')"
     if ($LASTEXITCODE) { throw '随包 MCP 运行环境校验失败' }
-    Write-Output '本目录已自带运行环境。可用根目录的 生成MCP配置.ps1 输出客户端配置。'
+    Write-Output '本目录已自带运行环境。可用根目录的 生成MCP配置.cmd 输出客户端配置。'
     return
 }
 

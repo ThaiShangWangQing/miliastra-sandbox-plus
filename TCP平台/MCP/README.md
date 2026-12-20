@@ -1,12 +1,12 @@
 # 离线 WPF 节点图编辑器 MCP
 
-适配器 1.9.0，宿主 NativeSession r3.22，已与 CN 7.3.0.49816948 的 BeyondEditor 联调。MCP 通过当前 Windows 用户的命名管道接入正在使用的关卡。Agent 可以独立断开和重新附着。WPF 和 MCP 使用同一套 GIL 提交、备份及整包导入代码。
+千星沙箱 Plus v1.13.0 完整包内置 MCP 适配器 1.9.0 和 NativeSession r3.22，适配国服 WPF 7.3.0.49816948。MCP 通过当前 Windows 用户的命名管道接入正在使用的关卡。Agent 可以独立断开和重新附着。WPF 和 MCP 使用同一套 GIL 提交、备份及整包导入代码。
 
-[7.3 适配说明](../../7.3适配说明.md) · [7.3 新节点保存验证](验证7.3节点.py)
+[7.3 适配说明](../../7.3适配说明.md) · [7.3 新节点保存验证](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.13.0/TCP平台/MCP/验证7.3节点.py)
 
 ## 在线 WPF 连接
 
-使用 `.\生成MCP配置.ps1 -Online -Client Codex` 生成 `beyond-online-editor` 配置。连接后用 `online_sessions` 获取当前会话标识。参阅[在线使用说明](../../在线使用说明.md)。
+使用 `.\生成MCP配置.cmd -Online -Client Codex` 生成 `beyond-online-editor` 配置。连接后用 `online_sessions` 获取当前会话标识。参阅[在线使用说明](../../在线使用说明.md)。
 
 ## 备份、预演和还原
 
@@ -32,22 +32,24 @@
 
 ## 在本机使用
 
-Windows 发行包首次解压后，先双击根目录的“首次部署.cmd”，部署完成再打开“启动编辑器.cmd”。用“生成MCP配置.ps1”按实际位置为 Codex、Claude 或 VS Code 生成配置。默认使用 stdio。
+首次安装请先按[下载与部署说明](../../使用说明.md#下载与部署)运行根目录的 `首次部署.cmd`。MCP 在后台启动 WPF 时无法替用户确认脚本来源。遇到下载标记提示，可在项目根目录运行 `.\check-scripts.cmd --check` 只读检查，再按[脚本排查说明](../../使用说明.md#脚本没有数字签名或无法运行)处理。
 
-1. 用更新后的[编辑器启动脚本](../原生路径还原-CSharp/启动离线编辑器.ps1)打开关卡。在 Agent 中调用 `editor_sessions`，选择目标实例，用 `editor_attach` 获取 `session` 和 `revision`。
+在根目录执行 `.\生成MCP配置.cmd -Client Codex` 输出离线 stdio 配置，可将客户端改为 `Claude` 或 `VSCode`。每次移动项目或从旧目录升级后，请重新生成配置并在客户端更新路径。
+
+1. 用[离线入口](../../启动编辑器.cmd)打开关卡。在 Agent 中调用 `editor_sessions`，选择目标实例，用 `editor_attach` 获取 `session` 和 `revision`。
 2. 也可以直接调用 `editor_open`，传入 `levelPath`、`openWpf` 和新的 `requestId`。设 `openWpf=false` 可无界面运行。r3.21 或更早的运行实例需用新启动脚本重开一次。
 3. `editor_operations` 枚举操作，`editor_describe` 给出参数模式。用 `editor_resources` 查询资源，用 `editor_graph_get` 读取图。写入时使用刚读到的修订号。返回的 `uiSync=sent` 表示宿主已把通知写入 WPF 连接，`no_peer` 表示当前为无界面会话。
 
-需要重新安装或构建时运行：
+下列命令均在项目根目录执行。完整包自带 Python 和 MCP 依赖，运行 `安装MCP.cmd` 可检查运行环境。从源码安装时，此命令会准备本地虚拟环境并构建离线组件。
 
 ```powershell
-& '<PROJECT_ROOT>\TCP平台\MCP\安装MCP.ps1'
+.\TCP平台\MCP\安装MCP.cmd
 ```
 
-桌面客户端可直接启动 `%LOCALAPPDATA%\BeyondEditorMCP\python-v1\Scripts\python.exe`，参数数组为 `-X`、`utf8`、`-B`、`server.py 的绝对路径`。客户端负责读写标准输入输出。需要独立 HTTP 端点时运行：
+使用生成的 stdio 配置时，客户端会直接启动 Python。需要独立 HTTP 端点时，运行以下命令。
 
 ```powershell
-& '<PROJECT_ROOT>\TCP平台\MCP\启动MCP.ps1' -Transport http -Port 8765
+.\TCP平台\MCP\启动MCP.cmd -Transport http -Port 8765
 ```
 
 连接地址为 `http://127.0.0.1:8765/mcp`。该地址提供 MCP Streamable HTTP。WPF 的 TCP 端口通常为 14893。两种服务可以同时使用。
@@ -135,9 +137,11 @@ Windows 发行包首次解压后，先双击根目录的“首次部署.cmd”�
 
 ## 验证与数据位置
 
+下列回归脚本位于 [v1.13.0 源码](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/tree/v1.13.0/TCP平台/MCP)中。请先从源码部署并安装 MCP 依赖，将 `<PROJECT_ROOT>` 替换为本机源码根目录。
+
 本版提供 23 个 MCP 工具、5 个资源模板和 109 项可发现操作。接口数与 1.8.0 保持一致。`--details` 额外用存档中已有的连线和元件挂载执行拆卸、重连和回读。大包排障可用 `--trace` 记录 WPF 帧编号、长度和心跳时间。
 
-[验证MCP.py](验证MCP.py) 创建临时关卡副本，使用官方 SDK 从两个独立客户端发起事务并校验最终存档。可用 `--http` 测试双协议的 HTTP 通道，`--wpf` 同时启动界面，`--gia` 指定原始“起源一存档.gia”进行 12,970 条记录的回归。测试结束后退出该测试会话。完整命令示例：
+[验证MCP.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.13.0/TCP平台/MCP/验证MCP.py) 创建临时关卡副本，使用官方 SDK 从两个独立客户端发起事务并校验最终存档。可用 `--http` 测试双协议的 HTTP 通道，`--wpf` 同时启动界面，`--gia` 指定原始“起源一存档.gia”进行 12,970 条记录的回归。测试结束后退出该测试会话。下面的命令演示如何同时验证界面和 HTTP 服务。
 
 ```powershell
 $python = "$env:LOCALAPPDATA\BeyondEditorMCP\python-v1\Scripts\python.exe"
@@ -145,7 +149,7 @@ $local = "$env:USERPROFILE\AppData\LocalLow\miHoYo\原神\BeyondLocal"
 & $python -X utf8 '<PROJECT_ROOT>\TCP平台\MCP\验证MCP.py' --level "$local\123456789\Beyond_Local_Save_Level\1073741843\1073741843.gil" --gia "$local\Beyond_Local_Export\起源一存档.gia" --wpf --http
 ```
 
-[验证文件夹与备份.py](验证文件夹与备份.py)、[验证信号编辑.py](验证信号编辑.py) 和 [验证复合节点.py](验证复合节点.py) 接受一个 GIL 文件路径。它们仅写临时副本。[验证WPF画布.py](验证WPF画布.py) 还需给出目标图和节点编号，使用 --help 查看用法。
+[验证文件夹与备份.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.13.0/TCP平台/MCP/验证文件夹与备份.py)、[验证信号编辑.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.13.0/TCP平台/MCP/验证信号编辑.py) 和 [验证复合节点.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.13.0/TCP平台/MCP/验证复合节点.py) 接受一个 GIL 文件路径。它们仅写临时副本。[验证WPF画布.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.13.0/TCP平台/MCP/验证WPF画布.py) 还需给出目标图和节点编号，使用 --help 查看用法。
 
 ### 1.9.0 的回归范围
 

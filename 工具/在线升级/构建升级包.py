@@ -72,6 +72,8 @@ def put(z,key,body):
     z.writestr(zi,body,compresslevel=7)
 
 def main(output):
+    if (ROOT / "check-scripts.cmd").exists():
+        raise SystemExit("此工具仅适用于历史 v1.12.0 r2。请从提交 2f1d99d 构建旧增量，当前版本使用完整发行包。")
     output.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="plus-build-") as temp:
         payload=build(Path(temp))

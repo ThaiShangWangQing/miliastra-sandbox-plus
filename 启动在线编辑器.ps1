@@ -43,7 +43,7 @@ if (!$runtime -or !$helper){throw '缺少运行环境。请使用完整工作包
 foreach($component in @('MiliastraGameRouter73','MiliastraGameCanvas73','OfflineCanvas')){
     $binary=Join-Path $canvasDir ($component+'.dll')
     if ([Reflection.AssemblyName]::GetAssemblyName($binary).Name -cne $component){
-        throw "程序集身份不正确 $component。请使用同一份升级包重新部署，不能直接重命名旧版 DLL。"
+        throw "程序集身份不正确 $component。请使用同一份完整发行包重新部署，不能直接重命名旧版 DLL。"
     }
 }
 $profile=Get-Content -LiteralPath (Join-Path $canvasDir 'editor-profile.json') -Encoding utf8 -Raw|ConvertFrom-Json

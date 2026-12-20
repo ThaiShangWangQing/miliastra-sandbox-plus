@@ -18,7 +18,8 @@ from urllib.parse import quote
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
 HOST = PROJECT / "原生路径还原-CSharp"
-POWERSHELL = str(Path(os.environ["SYSTEMROOT"])/"System32/WindowsPowerShell/v1.0/powershell.exe")
+SYSTEM32 = Path(os.environ["SYSTEMROOT"]) / "System32"
+POWERSHELL = str(SYSTEM32 / "WindowsPowerShell/v1.0/powershell.exe")
 PREFIX = "BeyondOfflineMcp-"
 sys.path.insert(0, str(PROJECT))
 from archive import fields, values, only, varint
@@ -108,15 +109,62 @@ def sessions():
             continue
     return result
 
+def _launch_diagnostic(raw):
+    # The package check writes UTF-8. Windows PowerShell 5.1 can still emit a
+    # loader error in the OEM code page before any script has a chance to run.
+    try:
+        return raw.decode("utf-8-sig").strip()
+    except UnicodeDecodeError:
+        return raw.decode("oem", errors="replace").strip()
+
+def _strict_process_policy():
+    return os.environ.get("PSExecutionPolicyPreference", "").casefold() in {"allsigned", "restricted"}
+
+def _powershell_environment():
+    env = dict(os.environ)
+    # PowerShell 7's Security and Management modules can break WinPS 5.1
+    # autoloading. Only change the child environment, never the caller or registry.
+    env["PSMODULEPATH"] = str(Path(POWERSHELL).parent / "Modules")
+    # Some stdio clients pass a minimal environment. The WPF font cache uses %windir%.
+    env.setdefault("WINDIR", env["SYSTEMROOT"])
+    return env
+
+def _check_wpf_scripts(environment, strict_caller):
+    # WMI starts a separate launcher which may not inherit the agent's policy.
+    policy_hint = "PowerShell 执行策略限制了当前脚本。请按设备策略使用获准的签名版本，或联系管理员。"
+    if strict_caller or _strict_process_policy():
+        raise Failure("LAUNCH_FAILED", policy_hint)
+    root = PROJECT.parent
+    if str(root).startswith("\\\\"):
+        raise Failure("LAUNCH_FAILED", "请将完整项目解压到本机磁盘后再启动编辑器。")
+    if not (root / "check-scripts.cmd").is_file():
+        raise Failure("LAUNCH_FAILED", "缺少 check-scripts.cmd，请重新完整解压发行包。")
+    # Do not pass the project path, level path or any client arguments through cmd.
+    # --check never prompts or removes download marks. Keep stdout clean for stdio MCP.
+    try:
+        result = subprocess.run(
+            [str(SYSTEM32 / "cmd.exe"), "/d", "/v:off", "/c", r".\check-scripts.cmd", "--check"],
+            cwd=root, env=environment, stdin=subprocess.DEVNULL, capture_output=True,
+            creationflags=subprocess.CREATE_NO_WINDOW, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Failure("LAUNCH_FAILED", f"无法完成脚本预检。{exc}") from exc
+    if result.returncode:
+        detail = _launch_diagnostic(result.stderr or result.stdout)
+        hint = {3: "请先核对下载来源及校验值，双击项目根目录的“首次部署.cmd”完成确认后重试。",
+                4: policy_hint}.get(result.returncode, f"脚本预检失败（退出码 {result.returncode}）。")
+        raise Failure("LAUNCH_FAILED", (hint + "\n" + detail).strip())
+
 def launch(args):
     # Agent clients commonly own a kill-on-close job. Start the dedicated local
     # launcher through Windows process management so the editor outlives that job.
     # The executable and helper are fixed; the level path stays in a data file.
     with tempfile.TemporaryDirectory(prefix="beyond-editor-launch-") as directory:
         task=Path(directory)
-        (task/"request.json").write_text(json.dumps(dict(args,traceTransport=os.environ.get("BEYOND_EDITOR_TRACE")=="1"),ensure_ascii=False),"utf8")
+        request = dict(args, traceTransport=os.environ.get("BEYOND_EDITOR_TRACE")=="1",
+                       strictCallerPolicy=_strict_process_policy())
+        (task/"request.json").write_text(json.dumps(request,ensure_ascii=False),"utf8")
         cmd=subprocess.list2cmdline([sys.executable,"-X","utf8",str(HERE/"editor_launcher.py"),str(task)])
-        environment=dict(os.environ,BEYOND_MCP_LAUNCH_COMMAND=cmd,BEYOND_MCP_LAUNCH_DIRECTORY=str(HERE))
+        environment=dict(_powershell_environment(),BEYOND_MCP_LAUNCH_COMMAND=cmd,BEYOND_MCP_LAUNCH_DIRECTORY=str(HERE))
         script=("$ErrorActionPreference='Stop';"
                 "$startup=New-CimInstance Win32_ProcessStartup -ClientOnly -Property @{ShowWindow=[uint16]0};"
                 "$r=Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments "
@@ -125,7 +173,7 @@ def launch(args):
         run=subprocess.run([POWERSHELL,"-NoProfile","-NonInteractive","-Command",script],env=environment,
                            stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,
                            creationflags=subprocess.CREATE_NO_WINDOW)
-        if run.returncode:raise Failure("LAUNCH_FAILED",f"Windows 本地启动器错误 {run.returncode}: "+run.stderr.decode(errors="replace"))
+        if run.returncode:raise Failure("LAUNCH_FAILED",f"Windows 本地启动器错误 {run.returncode}: "+_launch_diagnostic(run.stderr))
         end=time.monotonic()+120
         while not (task/"result.json").is_file() and time.monotonic()<end:time.sleep(.1)
         if not (task/"result.json").is_file():raise Failure("LAUNCH_FAILED","等待本地启动器超时")
@@ -147,22 +195,20 @@ def launch_owned(args):
     if args.get("openWpf", True):
         if existing and existing[0].get("recoveryError"):
             raise Failure("RECOVERY_REQUIRED", existing[0]["recoveryError"])
-        cmd = [POWERSHELL, "-NoProfile", "-ExecutionPolicy","RemoteSigned","-File", str(HOST/"启动离线编辑器.ps1"), "-LevelFile", str(path)]
+        environment=_powershell_environment()
+        _check_wpf_scripts(environment, args.get("strictCallerPolicy", False))
+        cmd = [POWERSHELL, "-NoProfile", "-NonInteractive", "-ExecutionPolicy","RemoteSigned","-File", str(HOST/"启动离线编辑器.ps1"), "-LevelFile", str(path)]
         if args.get("uid"):
             cmd += ["-Uid", args["uid"]]
         if args.get("traceTransport"):
             cmd += ["-TraceSession"]
         if existing:
             cmd += ["-Port", str(existing[0]["port"])]
-        environment=dict(os.environ)
-        environment.setdefault("WINDIR",environment["SYSTEMROOT"])
-        # Some stdio clients pass a minimal environment. WPF's font cache
-        # expands %windir% independently of %SystemRoot%.
         with tempfile.TemporaryFile() as output:
             p = subprocess.run(cmd,stdin=subprocess.DEVNULL,stdout=output,stderr=subprocess.STDOUT,env=environment,
                                creationflags=subprocess.CREATE_NO_WINDOW)
             output.seek(0)
-            diagnostic=output.read().decode("utf8",errors="replace")
+            diagnostic=_launch_diagnostic(output.read())
         if p.returncode:
             raise Failure("LAUNCH_FAILED", diagnostic.strip())
     else:

@@ -8,5 +8,5 @@ if (Test-Path -LiteralPath $portable) { $interpreter = (Get-Item -LiteralPath $p
 elseif (Test-Path -LiteralPath $venv) { $interpreter = (Get-Item -LiteralPath $venv).FullName }
 else { $interpreter = Resolve-BeyondPython }
 if (!$interpreter) { throw '未找到 MCP 运行环境：请先运行 安装MCP.ps1，或部署时加 -InstallMcp。' }
-& $interpreter -X utf8 (Join-Path $PSScriptRoot 'server.py') --transport $Transport --port $Port
+& $interpreter -B -X utf8 (Join-Path $PSScriptRoot 'server.py') --transport $Transport --port $Port
 exit $LASTEXITCODE

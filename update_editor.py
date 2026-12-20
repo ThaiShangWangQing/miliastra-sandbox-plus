@@ -52,9 +52,9 @@ def update(source,profile,apply):
     if EDITOR.exists() and (source==EDITOR or source.is_relative_to(EDITOR) or EDITOR.is_relative_to(source)):
         raise ValueError("更新来源必须与目标编辑器分开")
     powershell=Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
-    busy=subprocess.run([powershell,"-NoProfile","-Command",
+    busy=subprocess.run([powershell,"-NoProfile","-NonInteractive","-Command",
         "if (@(Get-Process BeyondEditor,NativeSession -ErrorAction SilentlyContinue | Where-Object {$_.Path -and $_.Path.StartsWith($env:BEYOND_UPDATE_ROOT,[StringComparison]::OrdinalIgnoreCase)}).Count){exit 5};exit 0"],
-        env=dict(os.environ,BEYOND_UPDATE_ROOT=str(ROOT)+os.sep)).returncode
+        env=dict(os.environ,PSModulePath=str(powershell.parent/"Modules"),BEYOND_UPDATE_ROOT=str(ROOT)+os.sep)).returncode
     if busy:raise RuntimeError("请先关闭此离线沙箱的编辑器和 TCP 会话")
     # Staging and backup share a volume with the live directory, so directory renames are atomic.
     stage=ROOT/("编辑器-待更新-"+uuid.uuid4().hex[:8]);stage.mkdir()

@@ -302,7 +302,7 @@ function New-FileManifest([string]$Label) {
         if (Test-Path -LiteralPath $MANIFEST_FILE) {
             try { $Label = (Get-Content -LiteralPath $MANIFEST_FILE -Raw -Encoding UTF8 | ConvertFrom-Json).version } catch { $Label = $null }
         }
-        if (!$Label) { $Label = '1.12.0' }
+        if (!$Label) { $Label = '1.13.0' }
     }
     $payload = [ordered]@{ version = $Label; sha256 = $entries }
     # 与项目内其他生成脚本一致：UTF-8 不带 BOM，verify_files.py / update_editor.py 直接按 utf8 读取。
@@ -410,8 +410,13 @@ try {
             }
             $venv = Join-Path $environmentPath 'Scripts\python.exe'
         }
-        Write-Step '安装 MCP 依赖'
-        & $venv -m pip install -r (Join-Path $ROOT 'TCP平台\MCP\requirements.txt')
+        if ($venv -eq (Join-Path $ROOT '运行环境\Python\python.exe')) {
+            Write-Step '校验随包 MCP 依赖'
+            & $venv -I -B -X utf8 -c "import mcp,editor_tools"
+        } else {
+            Write-Step '安装 MCP 依赖'
+            & $venv -m pip install -r (Join-Path $ROOT 'TCP平台\MCP\requirements.txt')
+        }
         if ($LASTEXITCODE -ne 0) { Fail 'MCP 依赖安装失败' }
         Write-Ok 'MCP 依赖已安装'
         Write-Step ('生成 ' + $Client + ' 的 MCP 配置')
@@ -428,11 +433,11 @@ try {
     Write-Host ''
     Write-Host '=== 部署完成 ===' -ForegroundColor Green
     Write-Host ('  编辑器：' + $EDITOR_DIR)
-    Write-Host ('  入口：  ' + (Join-Path $ROOT 'start.ps1') + ' -LevelId <关卡编号>')
+    Write-Host ('  入口：  ' + (Join-Path $ROOT '启动编辑器.cmd') + ' -LevelId <关卡编号>')
     if ($py) {
-        Write-Host '  关卡列表：.\start.ps1 -ListLevels'
+        Write-Host '  关卡列表：.\启动编辑器.cmd -ListLevels'
     } else {
-        Write-Host '  关卡列表：需要先安装 Python 3.10+，或直接 .\start.ps1 -LevelFile <存档.gil>'
+        Write-Host '  关卡列表：需要先安装 Python 3.10+，或直接 .\启动编辑器.cmd -LevelFile <存档.gil>'
     }
     if (@(Get-ChildItem -LiteralPath $ROOT -Directory -Filter '示例' -ErrorAction SilentlyContinue).Count -eq 0) {
         Write-Host '  提示：未随包提供示例关卡，请使用本机已有关卡（未登录过千星沙箱时会没有可选项）。'

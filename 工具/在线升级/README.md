@@ -1,14 +1,16 @@
-# 千星沙箱 Plus 在线升级与排错
+# 千星沙箱 Plus v1.12.0 历史升级说明
 
-**适用版本为 Windows x64、国服《原神》7.3.0、千星沙箱 WPF 7.3.0.49816948。** 如果游戏更新了 WPF，请先核对新版支持情况。扩展需要官方编辑器和正在运行的游戏提供真实关卡会话。
+**安装当前版本请使用 [v1.13.0 Windows x64 完整包](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.13.0)**。该包适配国服千星沙箱 WPF 7.3.0.49816948，已含在线与离线入口、MCP 及运行环境。使用旧版的用户可以直接解压到新目录，按[下载与部署说明](../../使用说明.md#下载与部署)操作，再重新生成 MCP 配置。无需运行下方的旧版升级程序。
 
-## 已安装 v1.12.0，免 SDK 升级
+## 保留 v1.12.0 时的免 SDK 升级
 
-r2 同时更新离线 TCP 和两种模式的 WPF 扩展。已有 r1 时请重新选择 v1.12.0 的原始基础 ZIP 或原版解压目录，升级完成后从新目录启动。文件名应以 `-r2.zip` 结尾。详见[注释、启动校验和恢复方法](../../发行说明.md#r2-故障处理)。
+仅在需要保留 v1.12.0 的设备上使用以下步骤。旧版升级程序只接受 v1.12.0 基础发行包及其原版解压目录。若 Windows 报脚本签名错误，请先核对源文件与校验值。组织要求签名或禁止脚本时，请遵循设备管理规则。
 
-当前升级包兼容 v1.12.0 Windows x64 基础包的各次发布文件及其解压目录。已下载基础包的用户可以继续使用原文件。如果旧升级程序提示新版 ZIP 校验失败，请重新下载本页的在线升级包。
+r2 同时更新离线 TCP 和两种模式的 WPF 扩展。已有 r1 时请重新选择 v1.12.0 的原始基础 ZIP 或原版解压目录，升级完成后从新目录启动。文件名应以 `-r2.zip` 结尾。详见[当时的注释、启动校验和恢复说明](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/2f1d99d8b37f9654581d44cf9c2aef8bd170f3fe/发行说明.md#r2-故障处理)。
 
-1. 下载[在线升级包](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/raw/main/升级包/Miliastra-Plus-Online-1.12.0-CN-7.3.0.49816948-r2.zip)和[校验文件](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/raw/main/升级包/Miliastra-Plus-Online-1.12.0-CN-7.3.0.49816948-r2.sha256)。准备 [v1.12.0 原始 Windows x64 ZIP](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/download/v1.12.0/Miliastra-Sandbox-Plus-v1.12.0-WPF-CN-7.3.0.49816948-win-x64.zip) 或从它解压的原版目录。GitHub 的 Source code 不含运行环境。
+r2 升级包兼容 v1.12.0 Windows x64 基础包的各次发布文件及其解压目录。已下载基础包的用户可以继续使用原文件。如果旧升级程序提示新版 ZIP 校验失败，请重新下载本页的在线升级包。
+
+1. 下载[r2 在线升级包](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/raw/main/升级包/Miliastra-Plus-Online-1.12.0-CN-7.3.0.49816948-r2.zip)和[校验文件](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/raw/main/升级包/Miliastra-Plus-Online-1.12.0-CN-7.3.0.49816948-r2.sha256)。准备 [v1.12.0 原始 Windows x64 ZIP](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/download/v1.12.0/Miliastra-Sandbox-Plus-v1.12.0-WPF-CN-7.3.0.49816948-win-x64.zip) 或从它解压的原版目录。GitHub 的 Source code 不含运行环境。
 2. 保存并关闭编辑器。用 `Get-FileHash -Algorithm SHA256` 核对升级包和同名校验文件。若 Windows 阻止下载的脚本，在确认来源和摘要后到 ZIP 属性中解除锁定，再完整解压升级包。
 3. 双击解压后的 **升级在线版.cmd**。程序会在附近寻找原版 ZIP，未找到时输入原版 ZIP 或解压目录的路径。也可把输入路径作为 `-Base` 参数传入。升级程序只复制原版清单列出的文件，在旁边创建 **Miliastra-Sandbox-Plus-v1.12.0-Online-r2**。它不覆盖旧目录，不迁移私人日志、缓存、备份、关卡和自定义改动。
 4. 脚本从本机游戏目录部署并核对编辑器，最后自动执行 Check。看到 `Compatible = True` 表示静态文件和符号检查通过。需要验证真实连接时，按下文两种启动方式之一进入关卡。
@@ -24,9 +26,9 @@ r2 同时更新离线 TCP 和两种模式的 WPF 扩展。已有 r1 时请重新
 
 ## 从源码构建
 
-克隆当前仓库，安装 .NET 10 SDK 或更高版本以及 Python。按常规步骤运行 `.\部署.ps1 -Verify`。该步骤会构建离线和在线画布、独立的启动组件和 NativeSession。MCP 依赖按 [README](../../README.md#接入-mcp) 安装。预编译用户不需要执行构建步骤。
+历史 r2 代码见[对应提交](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/tree/2f1d99d8b37f9654581d44cf9c2aef8bd170f3fe)。如需构建 v1.13.0，请改用[新版源码部署步骤](../../使用说明.md#从源码部署到新设备)，在仓库根目录运行 `.\部署.cmd -Verify`。
 
-## 在新目录选择入口
+## 在 r2 目录选择入口
 
 - **游戏未启动**时，从项目启动游戏。进入「派蒙菜单 → 千星奇域 → 我的奇域 → 本地存档 → 编辑」。若 WPF 没有自动打开，使用游戏内关卡菜单的千星沙箱图标。这个启动方式让游戏菜单拉起的官方 WPF 加载项目扩展。
 - **游戏已经启动**时，先进入关卡编辑界面，保存并正常关闭原有 WPF，保留游戏。用项目入口连接已登记的本机服务。连接模式使用新目录的编辑器副本。多个账号时请指定当前 UID，默认区服 cn_gf01。
@@ -39,7 +41,7 @@ r2 同时更新离线 TCP 和两种模式的 WPF 扩展。已有 r1 时请重新
 .\生成MCP配置.ps1 -Online -Client Codex
 ~~~
 
-## 本次在线化遇到的问题
+## 旧版排错记录
 
 | 现象 | 复查出的原因 | 在其他设备上的处理方法 |
 | --- | --- | --- |
@@ -59,6 +61,6 @@ r2 同时更新离线 TCP 和两种模式的 WPF 扩展。已有 r1 时请重新
 
 打开关卡后，主菜单应出现“内容校验”。进入节点图，底部工具栏应显示整理按钮。选择有内容的校验项，验证分页和跳转。再检查 `运行日志\在线` 内最新事件日志的 Online、Ready 和 MenuReady。项目 MCP 可通过 `online_sessions` 读取当前关卡编号。Check 只做静态核验，不能确认服务器业务已启用。
 
-本次对同一关卡分别验证了游戏菜单启动、项目副本连接和游戏菜单重开。三次均由游戏进程提供 TCP 服务，只读验证前后正式存档哈希保持一致。写入、撤销、富文本和导出使用隔离副本验证。升级不会自动开始试玩。
+r2 阶段对同一关卡分别验证了游戏菜单启动、项目副本连接和游戏菜单重开。三次均由游戏进程提供 TCP 服务，只读验证前后正式存档哈希保持一致。写入、撤销、富文本和导出使用隔离副本验证。升级不会自动开始试玩。
 
 [在线功能及 MCP 参数](../../在线使用说明.md) · [问题反馈](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/issues)
