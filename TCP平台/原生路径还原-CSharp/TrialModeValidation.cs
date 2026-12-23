@@ -43,7 +43,7 @@ internal static class TrialModeValidation
             var graph = Proto.Records(record.Body!, 1).Single();
             var key = Proto.Records(graph, 1).Single();
             ulong family = Wire.Num(key, 2);
-            if (family is not (20001 or 20002 or 20006 or 20007 or 20008 or 20009 or 20010)) continue;
+            if (!GraphFamilies.IsClient(family)) continue;
             graphs++;
             var invalid = new List<string>();
             foreach (var node in Proto.Records(graph, 3))

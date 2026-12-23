@@ -7,6 +7,7 @@ import tempfile
 from editor_host import Failure, checked, digest, encode, num, only, pipe_call, values
 import editor_content as content
 import graph_export
+import graph_index
 
 
 ID = {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"}
@@ -18,7 +19,8 @@ SIZE = {"type": "number", "exclusiveMinimum": 0}
 FOLDERS = {"folder.tree", "folder.get", "folder.search", "folder.contents", "folder.path"}
 CANVAS_WRITES = {"graph.layout", "graph.undo", "graph.redo", "graph.save", "graph.comment.create",
                  "graph.comment.update", "graph.comment.delete"}
-BRIDGE = CANVAS_WRITES | {"graph.comment.list", "ui.open", "ui.locate", "validation.open",
+CANVAS_READS = {"graph.current", "graph.capture", "graph.introspect"}
+BRIDGE = CANVAS_WRITES | CANVAS_READS | {"graph.comment.list", "ui.open", "ui.locate", "validation.open",
                           "validation.refresh", "validation.get", "validation.jump", "validation.close"}
 HOST = {"backup.create", "backup.list", "backup.get", "backup.restore", "validation.run"}
 
@@ -31,11 +33,43 @@ def register(ops, output):
         return schema
 
     folder = {"category": ID, "id": ID}
-    add("pin.list", "列出节点已保存的引脚和已连目标，保留完整引脚键。",
+    add("graph.families", "列出原生图族、分类、页号、资产类型和节点定义基族，编号使用十进制字符串。", {},
+        binding="CN 7.3 WPF graph registry")
+    add("graph.diagnostics", "核对关卡正文、资源快照与目录，列出缺失、重复、错配、名称为空及未知图族，不修改关卡。",
+        dict(PAGE, family=ID, category=ID, id=ID, issue=NAME), binding="GIL 10.1 / 1010 / 1017")
+    selector = dict(GRAPH, compound=BOOL, canvas=NAME)
+    for name, desc, properties in [
+        ("graph.current", "读取当前图、画布标识与选区。无参数取活动画布，也可指定 canvas 或 family 和 id。", selector),
+        ("graph.capture", "读取未保存画布正文 nativeGraphBase64。指定新 PNG 文件 destination 时需要 requestId 和 expectedRevision。",
+         dict(selector,destination=NAME)),
+        ("graph.introspect", "读取可见画布的节点、位置、定义和实际引脚，支持 nodeIds 和 offset、limit 分页。",
+         dict(selector,nodeIds={"type":"array","items":ID,"uniqueItems":True},offset={"type":"integer","minimum":0},
+              limit={"type":"integer","minimum":1,"maximum":500})),
+    ]:
+        spec = add(name, desc, properties, binding="WPF canvas v3")
+        spec["dependentRequired"] = {"family":["id"],"id":["family"],"compound":["family","id"]}
+    ops["graph.capture"]["writesWhen"] = "destination"
+    add("pin.list", "列出实际引脚和定义。items.index/slotIndex 为画布槽位。declaredIndex 为定义编号。canSetValue 与 valueHint 说明常量支持情况。",
         dict(GRAPH,nodeId=ID), ["family","id","nodeId"],binding="GIL 10.1 / node.f4")
-    add("pin.add", "为节点补建定义中已声明的引脚。kind 为 1 逻辑入、2 逻辑出、3 数据入、4 数据出，index 从 0 开始。",
+    add("pin.add", "补建声明的引脚。kind 为 1 逻辑入、2 逻辑出、3 数据入、4 数据出。index 由定义决定，可能从 1 起或不连续，请查 pin.list。",
         dict(GRAPH,nodeId=ID,kind={"enum":[1,2,3,4]},index={"type":"integer","minimum":0,"maximum":4294967295}),
         ["family","id","nodeId","kind","index"],write=True,transactional=True,binding="GIL 10.1 / node.f4")
+    types = {"enum":["float","string","int","bool"]}
+    ops["node.instantiate"]["description"] = "按图族校验定义并构造原生引脚。需要绑定泛型时指定 valueType。"
+    ops["node.instantiate"]["inputSchema"]["properties"]["valueType"] = types
+    pin = ops["pin.set"]
+    pin["description"] = "用 pinKeyBase64（实际键）或 index（定义编号，可加 kind=3）选数据输入引脚。写入 value 和可选 valueType，或提供完整 valueBase64。"
+    for op in ("edge.link","edge.unlink"):
+        ops[op]["description"] = "端点的 index 使用 pin.list 返回的画布槽位 slotIndex，定义序号可能与它不同。"
+    schema = pin["inputSchema"]
+    schema["properties"].update(kind={"const":3}, index={"type":"integer","minimum":0,"maximum":4294967295},
+                                value={"type":["number","string","boolean"]}, valueType=types)
+    schema["required"] = ["family","id","nodeId"]
+    schema["allOf"] = [
+        {"oneOf":[{"required":["pinKeyBase64"]},{"required":["index"]}]},
+        {"oneOf":[{"required":["valueBase64"]},{"required":["value"]}]},
+    ]
+    schema["dependentRequired"] = {"kind":["index"],"valueType":["value"]}
     for name, description in {
         "get": "按分类和目录 ID 返回父目录、子目录、路径和资源条目。",
         "path": "从当前目录向上解析根路径，保留每级 ID。",
@@ -69,7 +103,7 @@ def register(ops, output):
                     ["name", "folderId"], write=True, transactional=True, binding="WPF SaveAs / GIL 10.1")
     duplicate["anyOf"] = [{"required": ["family", "id"]}, {"required": ["recordBase64"]}]
     duplicate["dependentRequired"] = {"family": ["id"], "id": ["family"]}
-    add("graph.move", "按图族自动选择分类和页，把图移至同类目标文件夹。",
+    add("graph.move", "按图族选择分类和页，把图移至同类目标文件夹。正文存在且缺失目录引用时可补挂，建议先预演。",
         dict(GRAPH, folderId=ID), ["family","id","folderId"], write=True, transactional=True, binding="1011")
     add("graph.export", "导出当前保存的图到 JSON/GIA，或由 WPF 渲染完整画布 PNG。目标须是新文件的绝对路径。",
         dict(GRAPH, destination=NAME), ["family","id","destination"], write=True, binding="graph_export / WPF")
@@ -161,15 +195,7 @@ def directory_view(view, op, args, paged):
         return result[::-1]
 
     def graph_item(folder, entry):
-        family = {"800":"20000","2100":"20001","2200":"20002","2300":"20003","4300":"20005",
-                  "6600":"20007","6700":"20008","6800":"20009"}.get(entry["page"])
-        row = {**entry,"folderId":folder["id"],"category":folder["category"],"type":"resource"}
-        if family and (family, entry["id"]) in view.graphs:
-            key, _ = view.graphs[family,entry["id"]]
-            row.update(type="graph", family=family, name=view.names.get(key,""))
-        elif entry["page"] == "7900":
-            row.update(type="script",name=view.names.get(("0","30","0",entry["id"]),""))
-        return row
+        return graph_index.describe_entry(view, folder, entry)
 
     def describe(key, recursive):
         f = by_id[key]

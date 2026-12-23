@@ -28,11 +28,11 @@ def main(args):
         for f in src.iterdir():
             if f.is_file() and f.suffix in {".csproj",".cs",".tsv",".pb",".py",".json",".ps1",".cmd",".txt",".md"}:
                 copy(f,host/folder/f.name)
-    tree(SOURCE/"原生路径还原-CSharp/bin/r3.22",host/"原生路径还原-CSharp/bin/r3.22")
-    copy(SOURCE/"WpfCanvas/bin/r1.12.0/OfflineCanvas.dll",host/"WpfCanvas/bin/r1.12.0/OfflineCanvas.dll")
-    copy(SOURCE/"WpfCanvas/bin/r1.12.0/editor-profile.json",host/"WpfCanvas/bin/r1.12.0/editor-profile.json")
+    tree(SOURCE/"原生路径还原-CSharp/bin/r3.23",host/"原生路径还原-CSharp/bin/r3.23")
+    copy(SOURCE/"WpfCanvas/bin/r1.14.0/OfflineCanvas.dll",host/"WpfCanvas/bin/r1.14.0/OfflineCanvas.dll")
+    copy(SOURCE/"WpfCanvas/bin/r1.14.0/editor-profile.json",host/"WpfCanvas/bin/r1.14.0/editor-profile.json")
     for name in ("OfflineCanvas.runtimeconfig.json","OfflineCanvas.deps.json","MiliastraGameRouter73.dll","MiliastraGameRouter73.deps.json","MiliastraGameCanvas73.dll","MiliastraGameCanvas73.deps.json","MiliastraGameCanvas73.runtimeconfig.json"):
-        copy(SOURCE/"WpfCanvas/bin/r1.12.0"/name,host/"WpfCanvas/bin/r1.12.0"/name)
+        copy(SOURCE/"WpfCanvas/bin/r1.14.0"/name,host/"WpfCanvas/bin/r1.14.0"/name)
     tree(SOURCE/"原生路径还原-CSharp/LuaCompiler",host/"原生路径还原-CSharp/LuaCompiler")
     tree(SOURCE/"WpfCanvas/Icons",host/"WpfCanvas/Icons")
     copy(SOURCE/"archive.py",host/"archive.py")
@@ -91,14 +91,14 @@ def main(args):
                  "使用说明.md","README.md","LICENSE","THIRD_PARTY_NOTICES.md"):
         if (SOURCE.parent/name).is_file():
             copy(SOURCE.parent/name,out/name)
-    (out/"release.json").write_text(json.dumps({"version":"1.13.0","scope":"local","platform":"windows-x64",
+    (out/"release.json").write_text(json.dumps({"version":"1.14.0","scope":"local","platform":"windows-x64",
         "wpfVersion":"7.3.0.49816948","start":"启动编辑器.cmd","onlineStart":"启动在线编辑器.cmd"},ensure_ascii=False,indent=1),"utf8")
     manifest={}
     for f in sorted(out.rglob("*")):
         rel=f.relative_to(out)
         if f.is_file() and f!=out/"文件清单.json" and rel.parts[0]!="运行日志" and rel.parts[:2]!=("编辑器","Log"):
             with f.open("rb") as stream:manifest[f.relative_to(out).as_posix()]=hashlib.file_digest(stream,"sha256").hexdigest()
-    (out/"文件清单.json").write_text(json.dumps({"version":"1.13.0","sha256":manifest},ensure_ascii=False,indent=1),"utf8")
+    (out/"文件清单.json").write_text(json.dumps({"version":"1.14.0","sha256":manifest},ensure_ascii=False,indent=1),"utf8")
     print(out)
 
 if __name__=="__main__":

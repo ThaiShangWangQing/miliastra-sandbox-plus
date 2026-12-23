@@ -285,14 +285,48 @@ internal sealed partial class LevelEdits(string path)
         if(matches!=1) throw new InvalidDataException("Folder not uniquely identified");
         return Wire.Edit(root,6,_=>dirs);
     }
+    // Graph documents are keyed by (server/client group, id), not by the
+    // category displayed by the file manager. Do not reuse a dangling leaf's
+    // ID for a newly created document in the same group.
+    private static IEnumerable<(ulong Category, ulong Page, ulong Id)> GraphLeaves(byte[] root)
+    {
+        static IEnumerable<byte[]> Leaves(byte[] tree)
+        {
+            foreach (var leaf in Proto.Records(tree,5)) yield return leaf;
+            foreach (var child in Proto.Records(tree,4))
+            foreach (var leaf in Leaves(child)) yield return leaf;
+        }
+        foreach (var dirs in Proto.Records(root,6))
+        foreach (var category in Proto.Records(dirs,1))
+        {
+            ulong key = Wire.Num(category,1);
+            foreach (var tree in Proto.Records(category,2).Concat(Proto.Records(category,3)))
+            foreach (var leaf in Leaves(tree))
+            {
+                ulong page = Wire.Num(leaf,1);
+                if (GraphFamilies.FromPage(page) != 0) yield return (key, page, Wire.Num(leaf,2));
+            }
+        }
+    }
     internal static byte[] MoveGraph(byte[] root,byte[] request)
     {
         ulong category=Proto.Number(request,1), destination=Proto.Number(request,2);
         ulong page=Proto.Number(request,3), id=Proto.Number(request,4);
-        var graphs=Proto.Records(root,10).SelectMany(s=>Proto.Records(s,1)).Select(Key);
-        bool matches=graphs.Any(key=>key.Id==id && key.Family is 20000 or 20001 or 20002 or 20003 or 20005 or 20007 or 20008 or 20009
-            && DirectoryFor(key.Family)==(category,page));
-
+        ulong family=GraphFamilies.FromPage(page);
+        if(family!=0)
+        {
+            if(DirectoryFor(family).Category!=category)
+                throw new InvalidDataException($"节点图页 {page} 与分类 {category} 不匹配");
+            bool server=GraphFamilies.IsServer(family);
+            var matches=Proto.Records(root,10).SelectMany(s=>Proto.Records(s,1)).Select(Key)
+                .Where(k=>k.Id==id && GraphFamilies.IsKnown(k.Family) && GraphFamilies.IsServer(k.Family)==server).ToArray();
+            if(matches.Length!=1 || matches[0].Family!=family)
+                throw new InvalidDataException($"节点图 {family}/{id} 的正文缺失、重复或图族不匹配，无法移动");
+            if(GraphLeaves(root).Any(l=>l.Id==id && (l.Category,l.Page)!=(category,page)
+                && GraphFamilies.IsServer(GraphFamilies.FromPage(l.Page))==server))
+                throw new InvalidDataException($"节点图 {family}/{id} 在其他图族目录中存在冲突引用");
+            root=EnsureImportCategory(root,category);
+        }
 
         var tree=Proto.Records(Wire.One(root,6),1).Single(c=>Wire.Num(c,1)==category);
         (ulong Parent,byte[] Leaf)? source=null;
@@ -311,7 +345,7 @@ internal sealed partial class LevelEdits(string path)
         }
         foreach(var folder in Proto.Records(tree,2).Concat(Proto.Records(tree,3))) Locate(folder);
         if(targets!=1) throw new InvalidDataException("目标目录不存在或 ID 不唯一");
-        if(source==null && !matches) throw new InvalidDataException("目录中没有对应类型和 ID 的条目");
+        if(source==null && family==0) throw new InvalidDataException("目录中没有对应类型和 ID 的条目");
         if(source?.Parent==destination) return root;
 
         // Carry the original leaf verbatim, including any fields unknown to the editor.
@@ -373,12 +407,21 @@ internal sealed partial class LevelEdits(string path)
         byte[] changed=Wire.Edit(old,1,doc=>Wire.Edit(doc,2,_=>null,name));
         return SaveGraphs(root,Wire.Blob(1,Wire.Blob(2,changed)));
     }
-    internal static (ulong Category,ulong Page) DirectoryFor(ulong family) => family switch
+    internal static (ulong Category,ulong Page) DirectoryFor(ulong family) => GraphFamilies.Directory(family);
+
+    // Only the definition key (node.f2) identifies the node family. Its
+    // implementation key in f3 may refer to a different instruction.
+    internal static void CheckDefinitions(ulong family, byte[] record)
     {
-        20000 => (4,800), 20001 => (13,2100), 20002 => (14,2200), 20003 => (15,2300),
-        20005 => (20,4300), 20007 => (58,6600), 20008 => (59,6700), 20009 => (60,6800),
-        _ => throw new InvalidDataException("Unsupported graph family")
-    };
+        ulong expected = GraphFamilies.Base(family);
+        foreach (var node in Proto.Records(Wire.One(record, 1), 3))
+        foreach (var key in Proto.Records(node, 2))
+        {
+            ulong actual = Wire.Num(key, 2);
+            if (actual != expected)
+                throw new InvalidDataException($"图族 {family} 需要 {expected} 的节点定义，节点 {Wire.Num(node,1)} 使用了 {actual}");
+        }
+    }
 
     internal static byte[] CreateGraph(byte[] root,byte[][] args,out ulong id)
     {
@@ -386,17 +429,21 @@ internal sealed partial class LevelEdits(string path)
         var rec=Wire.One(args[0],17);
         var key=Key(rec);
         if(key.Id!=0) throw new InvalidDataException("New graph already has an ID");
+        CheckDefinitions(key.Family,rec);
         var directory=DirectoryFor(key.Family);
-        ulong first=key.Family is 20000 or 20003 or 20005 ? 0x40000001UL : 0x40800001UL;
+        ulong first=GraphFamilies.IsServer(key.Family) ? 0x40000001UL : 0x40800001UL;
         ulong end=first+0x3fffff;
-        var graphs=Wire.One(root,10);
+        var graphs=Proto.Records(root,10).SingleOrDefault() ?? [];
         var ids=Proto.Records(graphs,1).Select(g=>Key(g).Id).Where(x=>x>=first && x<end);
         ulong allocated=ids.DefaultIfEmpty(first-1).Max()+1;
+        var reserved=GraphLeaves(root).Select(l=>l.Id).Where(x=>x>=allocated && x<end).ToHashSet();
+        while(reserved.Contains(allocated)) allocated++;
         if(allocated>=end) throw new InvalidDataException("Graph ID range exhausted");
         id=allocated;
         var doc=Wire.Edit(rec,1,d=>Wire.Edit(d,1,k=>Wire.Join(k,Wire.UInt(5,allocated))));
         byte[] leaf=Wire.Join(Wire.UInt(1,directory.Page),Wire.UInt(2,allocated));
+        root=EnsureImportCategory(root,directory.Category);
         byte[] updated=Folder(root,directory.Category,Proto.Number(args[1],12),folder=>Wire.Join(folder,Wire.Blob(5,leaf)));
-        return Wire.Edit(updated,10,_=>Wire.Join(graphs,Wire.Blob(1,doc)));
+        return ReplaceSection(updated,10,Wire.Join(graphs,Wire.Blob(1,doc)));
     }
 }

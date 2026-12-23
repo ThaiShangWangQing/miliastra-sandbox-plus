@@ -24,6 +24,9 @@ OPERATIONS = {
     "validation.jump":"跳到校验结果中的节点图或节点",
     "validation.close":"隐藏内容校验",
     "graph.layout":"整理全图或 nodeIds 所列节点",
+    "graph.current":"读取当前可见画布的 family、id、compound、canvas 和选区，可用 canvas 或 family+id 指定。",
+    "graph.capture":"读取当前画布的未保存正文，指定 destination 则导出完整 PNG，不覆盖已有文件。",
+    "graph.introspect":"分页读取当前画布节点和引脚，可选 nodeIds、offset、limit（最大 500）。",
     "graph.undo":"撤销",
     "graph.redo":"重做",
     "graph.comment.list":"读取画布注释",
@@ -80,7 +83,7 @@ async def call_tool(ctx,params):
         response={"status":"error","error":str(exc)}
     return types.CallToolResult(content=[types.TextContent(type="text",text=json.dumps(response,ensure_ascii=False))],
                                 structuredContent=response,isError=response["status"]=="error")
-server=Server("beyond-online-editor",version="1.0.0",on_list_tools=list_tools,on_call_tool=call_tool)
+server=Server("beyond-online-editor",version="1.1.0",on_list_tools=list_tools,on_call_tool=call_tool)
 async def stdio():
     async with stdio_server() as (reader,writer):
         await server.run(reader,writer,server.create_initialization_options())

@@ -1,12 +1,95 @@
 # 离线 WPF 节点图编辑器 MCP
 
-千星沙箱 Plus v1.13.0 完整包内置 MCP 适配器 1.9.0 和 NativeSession r3.22，适配国服 WPF 7.3.0.49816948。MCP 通过当前 Windows 用户的命名管道接入正在使用的关卡。Agent 可以独立断开和重新附着。WPF 和 MCP 使用同一套 GIL 提交、备份及整包导入代码。
+千星沙箱 Plus v1.14.0 完整包内置 MCP 适配器 1.10.0 和 NativeSession r3.23，适配国服 WPF 7.3.0.49816948。MCP 通过当前 Windows 用户的命名管道接入正在使用的关卡。Agent 可以独立断开和重新附着。WPF 和 MCP 使用同一套 GIL 提交、备份及整包导入代码。
 
-[7.3 适配说明](../../7.3适配说明.md) · [7.3 新节点保存验证](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.13.0/TCP平台/MCP/验证7.3节点.py)
+[7.3 适配说明](../../7.3适配说明.md) · [7.3 新节点保存验证](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.14.0/TCP平台/MCP/验证7.3节点.py)
 
 ## 在线 WPF 连接
 
 使用 `.\生成MCP配置.cmd -Online -Client Codex` 生成 `beyond-online-editor` 配置。连接后用 `online_sessions` 获取当前会话标识。参阅[在线使用说明](../../在线使用说明.md)。
+
+## 图族、目录与孤立资源
+
+`graph.families` 直接返回下表。图的身份取自图头的 family 和 id，节点定义的 family 可以被多个图族共用。图族、资源分类、页面和 GIA 类别是不同的编号。调用 MCP 时 family、id、category、page、folderId 和 nodeId 均传十进制字符串。
+
+| 图族 | 名称 | 分类 / 页面 | GIA 类别 | 节点定义基族 |
+|---|---|---|---|---|
+| 20000 | 实体节点图 | 4 / 800 | 9 | 20000 |
+| 20001 | 布尔过滤器节点图 | 13 / 2100 | 10 | 20001 |
+| 20002 | 角色技能节点图 | 14 / 2200 | 11 | 20002 |
+| 20003 | 状态节点图 | 15 / 2300 | 22 | 20000 |
+| 20004 | 职业节点图 | 16 / 2400 | 23 | 20000 |
+| 20005 | 道具节点图 | 20 / 4300 | 46 | 20000 |
+| 20006 | 整数过滤器节点图 | 57 / 6300 | 47 | 20001 |
+| 20007 | 造物状态决策节点图 | 58 / 6600 | 51 | 20007 |
+| 20008 | 造物技能节点图 | 59 / 6700 | 52 | 20002 |
+| 20009 | 造物状态节点图 | 60 / 6800 | 53 | 20007 |
+| 20010 | 角色操控技能节点图 | 67 / 7400 | 64 | 20002 |
+
+国服 7.3 的完整注册表含 11 族。编辑器的模式 1 注册集合不含 20002、20004、20010。某个模式下界面隐藏该分类时，先核对存档和图头，再判断是否需要修复。画布查询只读当前可见的图。
+
+以下为 `editor_invoke` 的操作与参数示例，请补上 session，示例图号需换成本机关卡实际值。
+
+~~~json
+{"operation":"folder.contents","arguments":{"category":"67","id":"2"}}
+~~~
+~~~json
+{"operation":"graph.diagnostics","arguments":{"family":"20010","pageSize":50}}
+~~~
+
+`folder.contents` 通过分类、页面、图 ID 关联图正文中的名称。`graph.diagnostics` 对照 GIL 普通图正文、1010 目录与 1017 快照，另检查客户端脚本。复合实现图没有独立的普通目录叶子，不计入缺失引用。返回 `counts` 和分页结果，可用 family、category、id 或 issue 过滤。
+
+| 诊断代码 | 含义与处置 |
+|---|---|
+| MISSING_REFERENCE | 正文存在，缺目录引用。普通图可先预演 `graph.move` 补挂至本族文件夹。 |
+| MISSING_DOCUMENT | 目录引用没有对应正文。保留原件，核对备份或原始 GIA。移动目录不能恢复正文。 |
+| FAMILY_MISMATCH / CATEGORY_MISMATCH | 同编号在其他图族，或页面与分类不符。核对图头，避免把其他图的名字写入目录。 |
+| DUPLICATE_DOCUMENT / DUPLICATE_REFERENCE | 正文或目录引用重复。先核对各份数据，工具不会自动删除。 |
+| EMPTY_NAME / UNKNOWN_FAMILY / UNPUBLISHED | 原名为空、图族未注册，或正文未进入快照。先核对 WPF 版本和存档来源。 |
+
+补挂示例为 `editor_transaction` 的请求。先 `backup.create`，确认预演通过再换新 requestId 并将 preview 改为 false。仅当正文唯一、没有其他图族的冲突引用、目标文件夹可用时再执行。执行后重新查询目录与诊断。
+
+~~~json
+{"session":"当前会话","expectedRevision":"当前修订","requestId":"唯一标识","preview":true,"changes":[{"operation":"graph.move","arguments":{"family":"20010","id":"1082130436","folderId":"2"}}]}
+~~~
+
+## 类型化引脚与节点实例化
+
+`node.instantiate` 检查定义键与目标图族，按 7.3 定义和原生指令映射创建引脚。动态定义需要关卡内实际信号、结构体或复合定义键。用 `pin.list` 查询已保存的 items 与定义中的 declared。每个方向独立编号。
+
+- `items.index`、`slotIndex` 和 `pinKeyBase64` 对应实际槽位。连线的 `from.index` 和 `to.index`、`pin.reset` 的原始键使用此槽位。
+- `declaredIndex`、`declaredKeyBase64` 和 `declared[].index` 使用定义编号。`pin.add` 和 `pin.set` 的数字 index 使用这个编号。对已存在的同一声明执行 `pin.add` 不会再创建一份。
+- 节点 200289 的数据输入槽位 0–7 对应定义编号 1–8。编号 1 为操控运动器，编号 2–8 为浮点。节点 837 的数据输入定义编号为 0、1。额外的 kind=5 属于配置引脚。
+- `canSetValue` 表示该项是否支持类型化常量。`valueType` 为已知标量类型，`valueTypes` 为候选，`value` 为已设置且能解出的标量常量。未赋值和显式赋值为 0、false 或空串需区分。`valueHint` 会说明缺少定义、已有输入连线、定义错配、非输入引脚或暂不支持该类型等原因。
+
+`pin.set` 支持客户端和服务端的 float、string、int、bool。整数为有符号 32 位，浮点为有限 float32。以定义编号或 `pinKeyBase64` 二选一指定引脚。传 value 和可选的 valueType，或沿用完整的 `valueBase64`。二进制接口面向保留原始数据的调用者，协议结构检查不保证任意字节的业务语义。
+
+~~~json
+{"operation":"pin.set","arguments":{"family":"20010","id":"1082130436","nodeId":"2","kind":3,"index":2,"valueType":"float","value":1.25}}
+~~~
+~~~json
+{"operation":"pin.set","arguments":{"family":"20000","id":"1073741825","nodeId":"1","index":0,"value":"测试文本"}}
+~~~
+
+上例分别假定目标节点为 200289 和具有字符串输入的服务端节点 1。写操作还需带上 session、expectedRevision 和 requestId。泛型节点可在实例化时传 `valueType`，或由常量及已知连线推导。以乘法 204 为例，浮点选择会联动输入输出和底层指令。类型不唯一、与已有常量或连线冲突时，不会强制覆盖。
+
+## 读取实时画布
+
+`editor_operations`、`editor_describe` 会列出 requiresWpf、available 及不可用原因。用项目入口打开匹配的 WPF 并进入目标图。只启动 stdio 服务或仅开无窗口宿主不会创建画布。
+
+| 操作 | 参数与返回 |
+|---|---|
+| `graph.current` | 读取可见画布的 family、id、compound、canvas、选区和工作图键。复合节点返回定义 ID，workingGraph 标出草稿键。 |
+| `graph.capture` | 无路径时返回含未保存编辑的 nativeGraphBase64、bytes 和 sha256。内容为图正文，不能直接当 GIL 或 GIA 文件。指定 destination 为新 PNG 绝对路径时导出整个画布，需要写操作的修订和请求标识。 |
+| `graph.introspect` | 返回节点名、位置、定义、实际引脚及连线。支持 nodeIds、offset、limit（默认 100，最大 500），下一页使用 nextOffset。 |
+
+三项默认读取当前画布，可传 `ui.canvas.get` 的 canvas，或传 family 和 id，复合图另加 compound=true。没有匹配的可见图时先调用 `ui.open`。多个窗口无法确定焦点时显式指定画布。切换画布后请重新获取标识。读取画布不会触发保存。
+
+## 多宿主协作
+
+`editor_sessions` 的 sameLevelHosts 标示同一路径的宿主数量。hostMode 可为 headless、connected、wpf、recovery。存在多份时检查 otherInstances 和 warning，再通过 `editor_attach` 指定 instance。仅选择一个宿主写入。
+
+`editor_open(openWpf=false)` 可以复用已有 WPF 宿主，会返回 reused 和 warning。关闭复用的宿主会影响原用户。多个实例同时存在时拒绝自动选择。收到 REVISION_CONFLICT 后重新读图、核对修改并提交新请求，避免盲目重放旧事务。
 
 ## 备份、预演和还原
 
@@ -107,7 +190,7 @@
 | 移动和复制 | `graph.duplicate` 按普通图的 family 和 id 复制到 folderId，`graph.move`、`script.move` 和 `resource.move` 移动资源。链接脚本的源文件仍由原编辑链维护。 |
 | 信号 | `signal.list/get/references/create/edit/rename/place/delete/apply`。创建时生成发送、监听、客户端、脚本四类定义。edit 传完整参数表，已有调用方时只允许兼容变更。先解除引用再删除。 |
 | 复合节点 | `compound.list/get/references/create/extract/edit/bind/delete` 面向服务端。按 nodeIds 封装选区，跨边界连接转为虚拟引脚。重排时保留 get 给出的 version。换绑检查端口兼容和循环引用。 |
-| 图内属性 | `graph.properties.get/set` 支持普通图名和客户端过滤器执行间隔。`pin.list/add` 列出现有引脚并按定义补建，index 从零开始。`variable.add/replace/remove` 使用图变量记录，保留依赖表。 |
+| 图内属性 | `graph.properties.get/set` 支持普通图名和客户端过滤器执行间隔。`pin.list/add` 列出现有引脚并按定义补建，index 使用定义编号。`variable.add/replace/remove` 使用图变量记录，保留依赖表。 |
 | 导出 | `graph.export` 的 destination 须为尚不存在的绝对文件路径，按后缀选择 JSON、GIA 或 PNG。前两项读取已保存图，PNG 由 WPF 渲染当前画布。 |
 
 ```json
@@ -121,7 +204,7 @@
 
 ## WPF 画布和内容校验
 
-启动 r3.22 宿主和 r1.12.0 画布扩展。已启动的旧实例需要重新打开。以下界面动作独立执行，检查 `available` 后再调用。没有连接窗口时，仍能执行存档操作和 `validation.run`。
+启动 r3.23 宿主和 r1.14.0 画布扩展。已启动的旧实例需要重新打开。以下界面动作独立执行，检查 `available` 后再调用。没有连接窗口时，仍能执行存档操作和 `validation.run`。
 
 - `ui.open` 接受 family 和 id，也可传 resource 打开信号管理器、资源管理器、日志或负载等窗口。`ui.locate` 另外传 nodeId。操作复合画布时传 `compound:true` 和定义 ID。
 - `graph.layout` 整理全图，可用非空 nodeIds 限定范围。`graph.undo` 和 `graph.redo` 使用编辑器历史。
@@ -137,11 +220,11 @@
 
 ## 验证与数据位置
 
-下列回归脚本位于 [v1.13.0 源码](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/tree/v1.13.0/TCP平台/MCP)中。请先从源码部署并安装 MCP 依赖，将 `<PROJECT_ROOT>` 替换为本机源码根目录。
+下列回归脚本位于 [v1.14.0 源码](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/tree/v1.14.0/TCP平台/MCP)中。请先从源码部署并安装 MCP 依赖，将 `<PROJECT_ROOT>` 替换为本机源码根目录。
 
-本版提供 23 个 MCP 工具、5 个资源模板和 109 项可发现操作。接口数与 1.8.0 保持一致。`--details` 额外用存档中已有的连线和元件挂载执行拆卸、重连和回读。大包排障可用 `--trace` 记录 WPF 帧编号、长度和心跳时间。
+本版提供 23 个 MCP 工具、5 个资源模板和 114 项可发现操作。`--details` 额外用存档中已有的连线和元件挂载执行拆卸、重连和回读。大包排障可用 `--trace` 记录 WPF 帧编号、长度和心跳时间。
 
-[验证MCP.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.13.0/TCP平台/MCP/验证MCP.py) 创建临时关卡副本，使用官方 SDK 从两个独立客户端发起事务并校验最终存档。可用 `--http` 测试双协议的 HTTP 通道，`--wpf` 同时启动界面，`--gia` 指定原始“起源一存档.gia”进行 12,970 条记录的回归。测试结束后退出该测试会话。下面的命令演示如何同时验证界面和 HTTP 服务。
+[验证MCP.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.14.0/TCP平台/MCP/验证MCP.py) 创建临时关卡副本，使用官方 SDK 从两个独立客户端发起事务并校验最终存档。可用 `--http` 测试双协议的 HTTP 通道，`--wpf` 同时启动界面，`--gia` 指定原始“起源一存档.gia”进行 12,970 条记录的回归。测试结束后退出该测试会话。下面的命令演示如何同时验证界面和 HTTP 服务。
 
 ```powershell
 $python = "$env:LOCALAPPDATA\BeyondEditorMCP\python-v1\Scripts\python.exe"
@@ -149,9 +232,11 @@ $local = "$env:USERPROFILE\AppData\LocalLow\miHoYo\原神\BeyondLocal"
 & $python -X utf8 '<PROJECT_ROOT>\TCP平台\MCP\验证MCP.py' --level "$local\123456789\Beyond_Local_Save_Level\1073741843\1073741843.gil" --gia "$local\Beyond_Local_Export\起源一存档.gia" --wpf --http
 ```
 
-[验证文件夹与备份.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.13.0/TCP平台/MCP/验证文件夹与备份.py)、[验证信号编辑.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.13.0/TCP平台/MCP/验证信号编辑.py) 和 [验证复合节点.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.13.0/TCP平台/MCP/验证复合节点.py) 接受一个 GIL 文件路径。它们仅写临时副本。[验证WPF画布.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.13.0/TCP平台/MCP/验证WPF画布.py) 还需给出目标图和节点编号，使用 --help 查看用法。
+[验证文件夹与备份.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.14.0/TCP平台/MCP/验证文件夹与备份.py)、[验证信号编辑.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.14.0/TCP平台/MCP/验证信号编辑.py) 和 [验证复合节点.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.14.0/TCP平台/MCP/验证复合节点.py) 接受一个 GIL 文件路径。它们仅写临时副本。[验证WPF画布.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.14.0/TCP平台/MCP/验证WPF画布.py) 还需给出目标图和节点编号，使用 --help 查看用法。
 
-### 1.9.0 的回归范围
+### 1.10.0 的回归范围
+
+[源码测试目录](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/tree/v1.14.0/测试) 中的 GraphRegistry 使用本机 WPF 程序集核对图族。test_graph_families.py、verify_graph_diagnostics.py、verify_native_pins.py 和 验证实时画布.py 分别覆盖协议收发、目录异常与多宿主、类型化常量、WPF 实际画布与重启回读。
 
 | 验收脚本 | 核验内容 |
 | --- | --- |

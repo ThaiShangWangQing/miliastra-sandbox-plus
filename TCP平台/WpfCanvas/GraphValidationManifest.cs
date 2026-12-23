@@ -6,7 +6,7 @@ using System.Text;
 internal static class GraphValidationManifest
 {
     internal sealed record Entry(string Name, int Nodes, ReadOnlyMemory<byte> GraphBody, int Kind);
-    private readonly record struct Field(int Tag, int Type, ulong Number, ReadOnlyMemory<byte> Data);
+    internal readonly record struct Field(int Tag, int Type, ulong Number, ReadOnlyMemory<byte> Data);
 
     internal static uint CheckCompound(uint family, byte[] draft, byte[] implementation)
     {
@@ -61,6 +61,8 @@ internal static class GraphValidationManifest
             var core = Fields(bytes).ToArray();
             var key = Fields(core.Single(f => f is { Tag: 1, Type: 2 }).Data).ToArray();
             int family = checked((int)key.Single(f => f is { Tag: 2, Type: 0 }).Number);
+            // Mirrors the native cross-subgraph risk rule (server graphs only).
+            // It is not a list of families supported by the canvas or save verification.
             if (family is not (20000 or 20003 or 20004 or 20005)) continue;
             uint id = checked((uint)key.Single(f => f is { Tag: 5, Type: 0 }).Number);
             string name = Encoding.UTF8.GetString(core.SingleOrDefault(f => f is { Tag: 2, Type: 2 }).Data.Span);
@@ -73,7 +75,7 @@ internal static class GraphValidationManifest
     private static ReadOnlyMemory<byte> Body(ReadOnlyMemory<byte> data, int tag) =>
         Fields(data).Single(f => f.Tag == tag && f.Type == 2).Data;
 
-    private static IEnumerable<Field> Fields(ReadOnlyMemory<byte> data)
+    internal static IEnumerable<Field> Fields(ReadOnlyMemory<byte> data)
     {
         int i = 0;
         while (i < data.Length)

@@ -66,11 +66,24 @@ SERVER_GRAPH = number(2, 5)
 CLIENT_GRAPH = number(2, 1) + number(3, 3)
 SCRIPT = number(2, 30)
 SIGNAL = number(2, 300) + number(3, 1)
-GRAPH_GROUP = {
-    20000: SERVER_GRAPH, 20003: SERVER_GRAPH, 20005: SERVER_GRAPH,
-    20001: CLIENT_GRAPH, 20002: CLIENT_GRAPH, 20007: CLIENT_GRAPH,
-    20008: CLIENT_GRAPH, 20009: CLIENT_GRAPH,
+# CN 7.3 native graph registry. Keep the graph family distinct from the
+# family used to look up node definitions, particularly for 20010 and 20002.
+# family: (directory category, directory page, GIA document category, node base)
+GRAPH_REGISTRY = {
+    20000: (4, 800, 9, 20000),
+    20001: (13, 2100, 10, 20001),
+    20002: (14, 2200, 11, 20002),
+    20003: (15, 2300, 22, 20000),
+    20004: (16, 2400, 23, 20000),
+    20005: (20, 4300, 46, 20000),
+    20006: (57, 6300, 47, 20001),
+    20007: (58, 6600, 51, 20007),
+    20008: (59, 6700, 52, 20002),
+    20009: (60, 6800, 53, 20007),
+    20010: (67, 7400, 64, 20002),
 }
+GRAPH_GROUP = {family: SERVER_GRAPH if base == 20000 else CLIENT_GRAPH
+               for family, (_, _, _, base) in GRAPH_REGISTRY.items()}
 # Singleton signal document key observed in both 7.2 full snapshots.
 SIGNAL_DOCUMENT_ID = 0x40000001
 

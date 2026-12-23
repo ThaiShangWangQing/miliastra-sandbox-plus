@@ -1,6 +1,6 @@
 {
-  "contractVersion": "1.9.0",
-  "backendBaseline": "NativeSession r3.22 / WPF CN 7.3.0.49816948",
+  "contractVersion": "1.10.0",
+  "backendBaseline": "NativeSession r3.23 / WPF CN 7.3.0.49816948",
   "supportedProtocolDesign": [
     "2025-11-25",
     "2026-07-28"
@@ -9,7 +9,7 @@
     "tools": [
       {
         "name": "editor_sessions",
-        "description": "列出当前主机的离线平台、关卡、WPF 连接和修订号。",
+        "description": "列出本机离线宿主、关卡、WPF 连接、修订和同文件多宿主警告。",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -221,7 +221,7 @@
       },
       {
         "name": "editor_open",
-        "description": "按实际关卡路径启动离线平台，按需启动对应 WPF。",
+        "description": "按实际关卡路径启动或复用宿主。openWpf=false 可复用现有 WPF 连接，查看 reused 和 warning。",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -710,7 +710,7 @@
       },
       {
         "name": "editor_invoke",
-        "description": "执行单项操作，包括文件夹、备份、还原、信号、复合图、画布和内容校验。写入时提交修订号和幂等请求标识。 修改关卡前先用 backup.create 显式备份，确认备份成功后再写入。",
+        "description": "执行单项操作。graph.families 查看图族，graph.diagnostics 检查目录关联，pin.list 和 pin.set 读写引脚，graph.current、graph.capture、graph.introspect 读取可见 WPF 画布。写入时提交修订号和幂等请求标识。 修改关卡前先用 backup.create 显式备份，确认备份成功后再写入。",
         "inputSchema": {
           "type": "object",
           "properties": {

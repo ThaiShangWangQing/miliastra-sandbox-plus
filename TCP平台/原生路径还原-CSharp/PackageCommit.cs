@@ -70,7 +70,7 @@ internal sealed partial class LevelEdits
                 foreach(var (key,fresh) in graphKeys)
                 {
                     var asset=key.Domain==10001?new ImportedAssetKey(23,0,key.Id):
-                        key.Family is 20000 or 20003 or 20005?new(5,0,key.Id):new(1,3,key.Id);
+                        GraphFamilies.IsServer(key.Family)?new(5,0,key.Id):new(1,3,key.Id);
                     mapping[asset]=fresh;
                 }
                 foreach(var d in levelAssets.Where(d=>AssetLibrary.PayloadKind(d) is 33 or 34))

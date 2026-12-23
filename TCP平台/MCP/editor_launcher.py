@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from editor_host import digest, launch_owned
+from editor_host import Failure, digest, launch_owned
 
 def main(directory):
     args=json.loads((directory/"request.json").read_text("utf8"))
@@ -20,6 +20,7 @@ def main(directory):
         if not mutex or kernel.WaitForSingleObject(mutex,90000) not in (0,128): raise RuntimeError("等待关卡启动锁失败")
         try:result={"session":launch_owned(args)}
         finally:kernel.ReleaseMutex(mutex)
+    except Failure as exc:result={"error":str(exc),"code":exc.code}
     except Exception as exc:result={"error":str(exc)}
     finally:
         if mutex:kernel.CloseHandle(mutex)

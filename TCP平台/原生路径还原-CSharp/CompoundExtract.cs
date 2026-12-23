@@ -10,7 +10,7 @@ internal sealed partial class LevelEdits
     {
         ulong family = uint.Parse(McpControl.Text(args, "family"), CultureInfo.InvariantCulture);
         ulong graphId = uint.Parse(McpControl.Text(args, "id"), CultureInfo.InvariantCulture);
-        if (family is not (20000 or 20003 or 20004 or 20005))
+        if (!GraphFamilies.IsServer(family))
             throw new InvalidDataException("复合节点只允许从服务器节点图提取");
         var record = Proto.Records(section, 1).SingleOrDefault(r => Key(r) == (family, graphId))
             ?? throw new InvalidDataException("找不到待封装的普通节点图");

@@ -107,6 +107,18 @@ def sessions():
             result.append(dict(**response["data"], revision=response["revision"]))
         except Failure:
             continue
+    groups = {}
+    for row in result:
+        groups.setdefault(os.path.normcase(os.path.realpath(row["levelPath"])), []).append(row)
+    for group in groups.values():
+        for row in group:
+            row["sameLevelHosts"] = len(group)
+            row["hostMode"] = ("recovery" if row.get("recoveryError") else
+                               "wpf" if row.get("wpfRegistered") and row.get("connections") else
+                               "connected" if row.get("connections") else "headless")
+            if len(group)>1:
+                row["otherInstances"] = [s["instance"] for s in group if s is not row]
+                row["warning"] = "同一关卡有多个宿主。请按 instance 附着，只在一个宿主写入。修订冲突后重新读取。"
     return result
 
 def _launch_diagnostic(raw):
@@ -178,7 +190,7 @@ def launch(args):
         while not (task/"result.json").is_file() and time.monotonic()<end:time.sleep(.1)
         if not (task/"result.json").is_file():raise Failure("LAUNCH_FAILED","等待本地启动器超时")
         result=json.loads((task/"result.json").read_text("utf8"))
-        if "error" in result:raise Failure("LAUNCH_FAILED",result["error"])
+        if "error" in result:raise Failure(result.get("code","LAUNCH_FAILED"),result["error"])
         return result["session"]
 
 def launch_owned(args):
@@ -186,12 +198,15 @@ def launch_owned(args):
     if path.suffix.lower() != ".gil":
         raise ValueError("levelPath 必须是 GIL")
     def matches():
-        return [s for s in sessions() if Path(s["levelPath"]) == path]
+        return [s for s in sessions() if Path(s["levelPath"]).resolve() == path]
     existing = matches()
     if len(existing) > 1:
-        raise Failure("AMBIGUOUS_SESSION", "该关卡有多个宿主，请按 instance 附着")
+        raise Failure("AMBIGUOUS_SESSION", "该关卡有多个宿主，请通过 editor_sessions 选择 instance 并用 editor_attach 附着")
     if existing and (not args.get("openWpf", True) or existing[0]["connections"]):
-        return existing[0]
+        row=existing[0]
+        row["reused"]=True
+        row["warning"]="已复用现有宿主，共用同一份存档。写入前请核对最新修订，editor_close 会关闭共享会话。"
+        return row
     if args.get("openWpf", True):
         if existing and existing[0].get("recoveryError"):
             raise Failure("RECOVERY_REQUIRED", existing[0]["recoveryError"])
@@ -212,7 +227,7 @@ def launch_owned(args):
         if p.returncode:
             raise Failure("LAUNCH_FAILED", diagnostic.strip())
     else:
-        exe = HOST/"bin/r3.22/NativeSession.exe"
+        exe = HOST/"bin/r3.23/NativeSession.exe"
         runtime=PROJECT.parent/"运行环境/dotnet"
         environment=dict(os.environ)
         if runtime.is_dir(): environment.update(DOTNET_ROOT=str(runtime), DOTNET_ROOT_X64=str(runtime),BEYOND_MCP_DATA=str(PROJECT.parent/"数据"),
@@ -222,7 +237,13 @@ def launch_owned(args):
     for _ in range(120):
         match = matches()
         if len(match) == 1:
-            return match[0]
+            row=match[0]
+            row["reused"]=bool(existing)
+            if existing:
+                row["warning"]="已在已有宿主上连接 WPF，写入前请重新核对当前修订。"
+            return row
+        if len(match)>1:
+            raise Failure("AMBIGUOUS_SESSION","启动期间出现多个宿主，请用 editor_sessions 核对实例，避免并行写入")
         if not args.get("openWpf", True) and proc.poll() is not None:
             break
         time.sleep(.1)
@@ -376,7 +397,9 @@ class Snapshot:
         try:
             return self.graphs[family,id_]
         except KeyError as e:
-            raise Failure("NOT_FOUND","未找到节点图") from e
+            families=sorted(f for f,i in self.graphs if i==id_)
+            hint=("同 ID 的可用图族为 "+", ".join(families)) if families else "请检查 graph.diagnostics 中的目录引用"
+            raise Failure("NOT_FOUND",f"未找到节点图 {family}/{id_}。{hint}") from e
 
     def uri(self,k):
         dom,kind,sub,id_ = k

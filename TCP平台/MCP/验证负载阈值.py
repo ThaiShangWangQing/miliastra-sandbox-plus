@@ -79,5 +79,5 @@ def verify(exe):
 
 
 if __name__ == "__main__":
-    path = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HOST / "bin/r3.22/NativeSession.exe"
+    path = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HOST / "bin/r3.23/NativeSession.exe"
     print(json.dumps(verify(path), ensure_ascii=False))

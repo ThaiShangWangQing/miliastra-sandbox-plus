@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <Version>3.22.0</Version>
+    <Version>3.23.0</Version>
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -10,6 +10,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
     <EmbeddedResource Include="EditorWire73.json" LogicalName="EditorWire73.json" />
+    <EmbeddedResource Include="NodeBindings73.json" LogicalName="NodeBindings73.json" />
     <!-- 三个目录数据文件由游戏导出生成，仓库默认不发布；缺失时不阻断构建，运行时相应功能降级。 -->
     <EmbeddedResource Include="EntityCatalog.tsv" LogicalName="EntityCatalog.tsv" Condition="Exists('EntityCatalog.tsv')" />
     <EmbeddedResource Include="BaseCatalog.pb" LogicalName="BaseCatalog.pb" Condition="Exists('BaseCatalog.pb')" />

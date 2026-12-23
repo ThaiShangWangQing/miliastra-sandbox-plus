@@ -13,9 +13,10 @@ from editor_host import (HERE, Failure, Snapshot, checked, decoded, digest, enco
 import editor_content as content
 import editor_debug as debug
 import workspace_tools
+import graph_index
 import signal_tools
 import compound_tools
-from archive import message
+from archive import GRAPH_REGISTRY, message
 
 CONTRACT=json.loads((HERE/"编辑器接口契约.json").read_text("utf-8-sig"))
 TOOLS={t["name"]:t for t in CONTRACT["listToolsResult"]["tools"]}
@@ -125,6 +126,12 @@ for name,description in {
 workspace_tools.register(OPS, TOOLS["editor_invoke"]["outputSchema"])
 compound_tools.register(OPS, TOOLS["editor_invoke"]["outputSchema"])
 signal_tools.register(OPS, operation, TYPES)
+for _name, _op in OPS.items():
+    _op["contractVersion"] = CONTRACT["contractVersion"]
+    _op["requiresWpf"] = _name in workspace_tools.BRIDGE or _name.startswith("ui.")
+    if _name in workspace_tools.CANVAS_READS:
+        _op["canvasProtocol"] = 3
+OPS["graph.export"]["wpfRequiredFor"] = ["png"]
 CACHE={}
 LOCAL_RECEIPTS={}
 LOCK=threading.RLock()
@@ -290,10 +297,17 @@ def dispatch(name,a):
     if name in ("editor_operations","editor_describe"):
         info=checked(pipe_call(instance,"info"))
         def capability(entry):
+            op = entry["operation"]
+            if op in workspace_tools.CANVAS_READS and info["data"].get("canvasProtocol",0)<3:
+                return dict(entry,available=False,reason="需要 v1.14.0 的宿主及画布扩展，请关闭旧会话后重开")
+            if op=="graph.diagnostics" and not info["data"].get("graphInventory"):
+                return dict(entry,available=False,reason="目录诊断需要支持关卡图索引的宿主 r3.23")
+            if op in {"pin.set", "node.instantiate"} and info["data"].get("pinProtocol",0)<2:
+                return dict(entry,available=False,reason="请在 v1.14.0 或更新的本地服务上使用此契约")
             if entry["operation"] in workspace_tools.BRIDGE and (
                     info["data"].get("canvasProtocol",0)<2 or not info["data"].get("wpfRegistered")
                     or not info["data"].get("connections")):
-                return dict(entry,available=False,reason="需要 r3.22 宿主及已连接的 r1.12.0 离线 WPF")
+                return dict(entry,available=False,reason="需要 r3.23 宿主及已连接的 r1.14.0 离线 WPF")
             if entry["operation"].startswith("ui.canvas.") and not info["data"].get("canvasProtocol"):
                 return dict(entry,available=False,reason="画布选区需要 r3.12 宿主和随包画布组件")
             if entry["domain"]=="ui" and not (info["data"].get("wpfRegistered") and info["data"]["connections"]):
@@ -313,7 +327,18 @@ def dispatch(name,a):
         op=a["operation"];args=a["arguments"]
         if op not in OPS:raise Failure("UNSUPPORTED_OPERATION",op)
         validate(OPS[op]["inputSchema"],args)
+        if op=="graph.families":
+            info=checked(pipe_call(instance,"info"))
+            return ok(dict(items=graph_index.registry(),total=len(GRAPH_REGISTRY)),
+                      session=instance,revision=info["revision"])
+        if op=="graph.diagnostics":
+            view=snapshot(instance,a.get("expectedRevision"))
+            inventory=checked(pipe_call(instance,"graph.inventory",expectedRevision=view.revision))["data"]["items"]
+            return view_result(view,graph_index.diagnostics(view,inventory,args,paged))
         if op=="pin.list":
+            info=checked(pipe_call(instance,"info"))
+            if info["data"].get("pinProtocol",0)>=2:
+                return pipe_call(instance,op,**args,expectedRevision=a.get("expectedRevision",info["revision"]))
             view=snapshot(instance,a.get("expectedRevision"))
             return view_result(view,workspace_tools.pins(view,args))
         if op in workspace_tools.FOLDERS or op in compound_tools.READS or op in ("signal.get","signal.references"):
@@ -342,7 +367,7 @@ def dispatch(name,a):
                 data.update(total=len(visible),results=visible[offset:offset+args.get("limit",len(visible))])
             return result
         if op.startswith("ui.") or op in workspace_tools.BRIDGE or op in workspace_tools.HOST or op in ("debug.watch.set","graph.export"):
-            write=OPS[op]["write"]
+            write=OPS[op]["write"] or (op=="graph.capture" and "destination" in args)
             if write and not (a.get("requestId") and a.get("expectedRevision")):
                 raise Failure("INVALID_ARGUMENT","写操作需要 expectedRevision 和 requestId")
             ctx={k:a[k] for k in ("expectedRevision","requestId") if k in a}
@@ -375,7 +400,9 @@ def dispatch(name,a):
             if "requestId" in props and "requestId" in a:forward["requestId"]=a["requestId"]
             return handle(tool,forward)
         if op=="folder.list":
-            v=snapshot(instance,a.get("expectedRevision"));return view_result(v,{"folders":v.folders})
+            v=snapshot(instance,a.get("expectedRevision"))
+            return view_result(v,{"folders":[dict(f,entries=[graph_index.describe_entry(v,f,e) for e in f["entries"]])
+                                              for f in v.folders]})
         if op=="asset.catalog":
             r=pipe_call(instance,"catalog")
             if r["status"]=="ok":
@@ -441,11 +468,20 @@ def dispatch(name,a):
     if name=="editor_resources":
         allowed=None
         if "folderId" in a or "category" in a:
-            page_types={800:(5,0),2100:(1,3),2200:(1,3),2300:(5,0),4300:(5,0),6600:(1,3),6700:(1,3),6800:(1,3),
-                        7900:(30,0),100:(1,1),200:(1,2),2700:(1,1),2500:(1,1),3300:(1,1),1700:(1,2),4100:(1,15),4600:(1,15)}
-            allowed={("0",str(kind),str(sub),entry["id"]) for folder in v.folders
-                     if folder["category"]==a.get("category",folder["category"]) and folder["id"]==a.get("folderId",folder["id"])
-                     for entry in folder["entries"] for kind,sub in [page_types.get(int(entry["page"]),(1,3))]}
+            page_types={7900:(30,0),100:(1,1),200:(1,2),2700:(1,1),2500:(1,1),3300:(1,1),1700:(1,2),4100:(1,15),4600:(1,15)}
+            allowed=set()
+            for folder in v.folders:
+                if any(key in a and a[key]!=folder[column] for key,column in (("category","category"),("folderId","id"))):
+                    continue
+                for entry in folder["entries"]:
+                    family=graph_index.BY_PAGE.get(entry["page"])
+                    if family:
+                        graph=v.graphs.get((family,entry["id"]))
+                        if graph and graph_index.BY_CATEGORY.get(folder["category"])==family and graph_index.ordinary(graph[1]):
+                            allowed.add(graph[0])
+                    else:
+                        kind,sub=page_types.get(int(entry["page"]),(1,3))
+                        allowed.add(("0",str(kind),str(sub),entry["id"]))
         rows=[]
         for k,d in v.documents.items():
             title=v.names.get(k,"")

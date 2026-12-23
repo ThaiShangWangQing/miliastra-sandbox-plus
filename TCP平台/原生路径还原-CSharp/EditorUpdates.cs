@@ -10,7 +10,7 @@ internal static class EditorUpdates
             importedResources.Add((27,0,0x40000001));
             foreach(var (family,id) in added)
                 importedResources.Add(family switch {
-                    0=>(30UL,0UL,id),20000 or 20003 or 20005=>(5UL,0UL,id),_=>(1UL,3UL,id)
+                    0=>(30UL,0UL,id), _ when GraphFamilies.IsServer(family)=>(5UL,0UL,id),_=>(1UL,3UL,id)
                 });
             yield return (1017,PackageDocumentUpdate(packets,importedResources));
         }

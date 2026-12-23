@@ -8,14 +8,14 @@ import sys
 import time
 
 sys.path[:0]=[str(Path(__file__).resolve().parent),str(Path(__file__).resolve().parent.parent)]
-from archive import fields, values, only, message, number
+from archive import fields, values, only, message, number, GRAPH_REGISTRY, GRAPH_GROUP, SERVER_GRAPH
 from editor_host import node_info, num, wire_fields
 
-CATEGORIES={20000:9,20001:10,20002:11,20003:22,20005:46,20007:51,20008:52,20009:53}
+CATEGORIES={family: binding[2] for family,binding in GRAPH_REGISTRY.items()}
 def graph_key(header):
     family=num(header,2)
     if family not in CATEGORIES:raise ValueError(f"未知图族 {family}")
-    return (5,0,num(header,5)) if family in (20000,20003,20005) else (1,3,num(header,5))
+    return (5,0,num(header,5)) if GRAPH_GROUP[family] == SERVER_GRAPH else (1,3,num(header,5))
 
 def asset_key(key):
     kind,sub,id_=key
@@ -124,7 +124,7 @@ if __name__=="__main__":
         if operation=="copy-revision":
             print(session["revision"]);sys.exit(0)
         if operation=="destinations":
-            category={20000:4,20001:13,20002:14,20003:15,20005:20,20007:58,20008:59,20009:60}[family]
+            category=GRAPH_REGISTRY[family][0]
             b=Path(path).read_bytes()[20:-4];cat=next(c for c in values(only(b,6),1) if num(c,1)==category)
             rows=[];selected=None
             def walk(item,parent):

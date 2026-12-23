@@ -80,6 +80,20 @@ internal sealed class AssetLibrary(string directory)
         var all=documents.Concat(Proto.Records(package,2)).ToArray();
         var entries=all.Select(doc=>(Key:ResourceKey(Wire.One(doc,1)), Kind:PayloadKind(doc),
             Dependencies:Proto.Records(doc,2).Select(ResourceKey).ToArray())).ToArray();
+        for(int i=0;i<all.Length;i++)
+        {
+            if(entries[i].Kind!=13) continue;
+            var row=Wire.One(Wire.One(all[i],13),1);
+            var (family,id)=LevelEdits.Key(row);
+            var (_,kind,sub,assetId)=entries[i].Key;
+            var expected=GraphFamilies.IsServer(family)?(5U,0U):(1U,3U);
+            // f5 is the asset category, not the folder page. Older packages can omit it.
+            ulong category=Wire.Num(all[i],5);
+            if(!GraphFamilies.IsKnown(family) || id!=assetId || (kind,sub)!=expected ||
+                category!=0 && category!=GraphFamilies.GiaCategory(family))
+                throw new InvalidDataException($"GIA 节点图 {family}/{id} 的资源键或分类不匹配");
+            LevelEdits.CheckDefinitions(family,row);
+        }
         var kinds=new Dictionary<(uint,uint,uint,uint),int>();
         foreach(var item in entries)
             if(!kinds.TryAdd(item.Key,item.Kind))

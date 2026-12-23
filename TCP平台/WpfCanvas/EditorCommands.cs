@@ -145,6 +145,9 @@ internal static class EditorCommands
     internal static async Task<object> Invoke(string action, JsonElement args, CancellationToken token)
     {
         if (args.ValueKind != JsonValueKind.Object) throw new ArgumentException("请提供操作参数");
+        // Queries never open or focus another tab, hide validation, or issue a save.
+        if (action is "graph.current" or "graph.introspect" or "graph.capture")
+            return await LiveGraph.Query(action, args, token);
         var window = ContentValidation.MainWindow();
         string? resource = Text(args, "resource");
         if (action == "validation.close")

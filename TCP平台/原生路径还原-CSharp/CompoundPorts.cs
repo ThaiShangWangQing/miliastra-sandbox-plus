@@ -28,7 +28,7 @@ internal sealed partial class LevelEdits
             foreach (var field in row.Value.GetProperty("fields").EnumerateArray())
             {
                 int number = field[0].GetInt32();
-                if (number is >= 100 and <= 103 && field[1].GetInt32() == 2)
+                if ((number is >= 100 and <= 103 or 106) && field[1].GetInt32() == 2)
                 {
                     byte[] payload = Convert.FromHexString(field[2].GetString()!);
                     // Some index releases contain a 40-byte preview of longer pins.
@@ -42,6 +42,8 @@ internal sealed partial class LevelEdits
                     var pin = complete.ToArray();
                     if (Proto.Records(pin, 3).Any()) Proto.Blob(record, number, pin);
                 }
+                if (number == 107 && field[1].GetInt32() == 2)
+                    Proto.Blob(record, number, Convert.FromHexString(field[2].GetString()!));
                 if (number == 203 && field[1].GetInt32() == 0)
                     Proto.UInt(record, number, field[2].GetUInt64());
             }
@@ -66,7 +68,7 @@ internal sealed partial class LevelEdits
     {
         var definition = NodeConfig(section, node);
         var port = definition == null ? null : Proto.Records(definition, checked((int)pin.Kind + 99))
-            .SingleOrDefault(p => Port.Read(Wire.One(p, 3)) == pin);
+            .ElementAtOrDefault(checked((int)pin.Index));
         var saved = Proto.Records(node, 4).SingleOrDefault(p => Port.Read(Wire.One(p, 1)) == pin);
         if (port == null && saved == null)
             throw new InvalidDataException($"无法解析节点 {Wire.Num(node, 1)} 的引脚 ({pin.Kind}, {pin.Index})");

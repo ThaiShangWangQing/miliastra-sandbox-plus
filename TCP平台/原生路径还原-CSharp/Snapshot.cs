@@ -220,10 +220,10 @@ internal static class Snapshot
         foreach (var graph in Proto.Records(graphSection,1).Concat(Proto.Records(graphSection,4)))
         {
             byte[] key = Proto.Records(Proto.Records(graph,1).Single(),1).Single();
-            Group? group = Proto.Number(key,2) switch {
-                20000 or 20003 or 20005 => Get(5),
-                20001 or 20002 or 20006 or 20007 or 20008 or 20009 => Get(1,3), _ => null };
-            group?.Add(Proto.Number(key,5),20,graph);
+            ulong family = Proto.Number(key,2);
+            if (!GraphFamilies.IsKnown(family)) continue;
+            var group = GraphFamilies.IsServer(family) ? Get(5) : Get(1,3);
+            group.Add(Proto.Number(key,5),20,graph);
         }
         foreach (var script in Proto.Records(sections.GetValueOrDefault(50,[]),1))
             Get(30).Add(Proto.Number(script,1),30,script);

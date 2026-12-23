@@ -112,7 +112,7 @@ internal sealed partial class LevelEdits
             var folder=ImportFolder(DirectoryFor(family).Category);
             root=CreateGraph(root,[Wire.Blob(17,fresh),Wire.UInt(12,folder)],out var id);
             graphIds.Add((family,old),id); graphs.Add((family,id));
-            resourceIds.Add(family is 20000 or 20003 or 20005?new(5,0,old):new(1,3,old),id);
+            resourceIds.Add(GraphFamilies.IsServer(family)?new(5,0,old):new(1,3,old),id);
         }
         var consumed=new HashSet<(ulong,ulong,ulong)>();
         byte[] Links(byte[] component)=>Wire.Num(component,1) switch {
@@ -124,7 +124,7 @@ internal sealed partial class LevelEdits
             3=>Wire.Edit(component,13,links=>Wire.Edit(links,1,slot=>Wire.Edit(slot,1,reference=>{
                 var key=(Wire.Num(reference,501),Proto.Number(reference,2));
                 if(!graphIds.TryGetValue(key,out var mapped)) throw new InvalidDataException("Unresolved mounted graph");
-                consumed.Add(key.Item1 is 20000 or 20003 or 20005?(5UL,0UL,key.Item2):(1UL,3UL,key.Item2));
+                consumed.Add(GraphFamilies.IsServer(key.Item1)?(5UL,0UL,key.Item2):(1UL,3UL,key.Item2));
                 return SetNumber(reference,2,mapped);
             }))),
             _=>component

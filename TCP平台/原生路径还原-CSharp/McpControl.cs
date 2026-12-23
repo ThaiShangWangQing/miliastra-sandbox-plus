@@ -75,7 +75,8 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
 
     private static bool IsEditorAction(string action) => action.StartsWith("ui.",StringComparison.Ordinal) ||
         action.StartsWith("validation.",StringComparison.Ordinal) && action != "validation.run" ||
-        action is "graph.layout" or "graph.comment.list" or "graph.comment.create" or "graph.comment.update" or
+        action is "graph.current" or "graph.capture" or "graph.introspect" or
+            "graph.layout" or "graph.comment.list" or "graph.comment.create" or "graph.comment.update" or
             "graph.comment.delete" or "graph.undo" or "graph.redo" or "graph.save" or "graph.export";
 
     private static bool ChangesCanvas(string action) => action is "graph.layout" or "graph.comment.create" or
@@ -88,7 +89,8 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
         {
             var gil = req["withLoadLimits"]?.GetValue<bool>() == true ? ContentValidation.ReadFile(levelPath) : null;
             var info = Ok(new{instance,levelPath,accountDirectory=level.AccountDirectory,port,pid=Environment.ProcessId,
-                connections=Peers.Count,wpfRegistered=EditorLifetime.ConnectedEditor!=null,canvasProtocol=2,backend="r3.22"},
+                connections=Peers.Count,wpfRegistered=EditorLifetime.ConnectedEditor!=null,canvasProtocol=3,
+                pinProtocol=2,graphInventory=true,backend="r3.23"},
                 instance,gil == null ? CurrentRevision() : ContentValidation.Digest(gil));
             if (level.RecoveryError != null) info["data"]!["recoveryError"] = level.RecoveryError;
             if (gil != null)
@@ -113,7 +115,8 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
         string? requestId=req["requestId"]?.GetValue<string>();
         bool mutation=action is "transaction" or "import" or "export" or "setLogSettings" or "setWatches" or
             "backup.create" or "backup.restore" || IsEditorAction(action) &&
-            action is not ("ui.window" or "ui.selection" or "ui.canvas.get" or "graph.comment.list" or "validation.get");
+            action is not ("ui.window" or "ui.selection" or "ui.canvas.get" or "graph.comment.list" or "validation.get"
+                or "graph.current" or "graph.introspect") && (action != "graph.capture" || req["destination"] != null);
         if(mutation)
         {
             if(string.IsNullOrEmpty(requestId)) return Error("INVALID_ARGUMENT","Missing requestId");
@@ -142,6 +145,34 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
             var receipt = Ok(restored,instance,preview ? rev : Text(restored,"candidateRevision"));
             receipts.Add(requestId!, (fingerprint,receipt));
             return receipt;
+        }
+        if (action == "graph.inventory")
+        {
+            // Include unregistered graph families: the published 1017 view alone
+            // cannot distinguish an absent row from an unpublished document.
+            var file = ContentValidation.ReadFile(levelPath);
+            if (ContentValidation.Digest(file) != rev) return Error("REVISION_CONFLICT","读取图索引时关卡已变化");
+            var rows = new JsonArray();
+            foreach (var section in Proto.Records(Snapshot.ReadRoot(file),10))
+            foreach (var record in Proto.Records(section,1))
+            {
+                var graph = Wire.One(record,1);
+                var key = Wire.One(graph,1);
+                rows.Add(new JsonObject {
+                    ["slot"]=1, ["family"]=Wire.Num(key,2).ToString(), ["kind"]=Wire.Num(key,3).ToString(),
+                    ["id"]=Wire.Num(key,5).ToString(), ["name"]=Encoding.UTF8.GetString(Proto.Records(graph,2).FirstOrDefault() ?? [])
+                });
+            }
+            if (CurrentRevision() != rev) return Error("REVISION_CONFLICT","读取图索引时关卡已变化");
+            return Ok(new JsonObject {["items"]=rows},instance,rev);
+        }
+        if (action == "pin.list")
+        {
+            var file = ContentValidation.ReadFile(levelPath);
+            if (ContentValidation.Digest(file) != rev) return Error("REVISION_CONFLICT","读取引脚时关卡已变化");
+            var pins = LevelEdits.ListPins(Snapshot.ReadRoot(file), req);
+            if (CurrentRevision() != rev) return Error("REVISION_CONFLICT","读取引脚时关卡已变化");
+            return Ok(pins,instance,rev);
         }
         if (action == "validation.run")
         {
@@ -414,7 +445,15 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
         }
         var trees=previous.Where(p=>p.Command==1010).ToDictionary(p=>Wire.Num(Wire.One(p.Body,1),1),p=>p.Body);
         foreach(var p in current.Where(p=>p.Command==1010))
-            if(!trees.TryGetValue(Wire.Num(Wire.One(p.Body,1),1),out var t)||!p.Body.AsSpan().SequenceEqual(t)) packets.Add(p);
+            if(!trees.Remove(Wire.Num(Wire.One(p.Body,1),1),out var t)||!p.Body.AsSpan().SequenceEqual(t)) packets.Add(p);
+        // A restored backup can predate the very first graph in a category.
+        // Clear the old WPF tree without creating that category in the restored file.
+        foreach(var category in trees.Keys.Where(GraphFamilies.IsGraphCategory))
+        {
+            var empty = LevelEdits.EnsureImportCategory([],category);
+            var tree = Wire.One(Wire.One(empty,6),1);
+            packets.Add((1010,Wire.Join(Wire.Blob(1,tree),Wire.UInt(2,5))));
+        }
         return (packets,deleted,graphs);
     }
 }

@@ -13,9 +13,8 @@ internal static class NativeGraphContentValidation
     private static ValidationRow Row(string status, string detail, string id = "", string name = "", int family = 0, string? nodeId = null) =>
         new("risk", status, "1", Title, detail, id, name, family == 0 ? null : family.ToString(), nodeId);
 
-    // Locate the live model by (family, id) and ask the editor's own window manager to open it.
-    // Manually scanning the same registry the risk check reads keeps this aligned with the
-    // currently loaded level instead of relying on a saved-file index.
+    // A validation jump can point to a client graph outside the server risk rule.
+    // Use its actual resource key first; keep the native risk groups as fallback.
     internal static bool TryOpenGraph(int family, uint id, out string? error)
     {
         error = null;
@@ -23,13 +22,15 @@ internal static class NativeGraphContentValidation
         {
             var editor = AppDomain.CurrentDomain.GetAssemblies().Single(a => a.GetName().Name == "BeyondEditor");
             var binding = new Bindings(editor);
-            var familyList = (IEnumerable)binding.Invoke("validationFamilies")!;
-            var nativeFamily = familyList.Cast<object?>().FirstOrDefault(f => Convert.ToInt32(f) == family);
-            if (nativeFamily == null) { error = $"当前编辑器没有资源族 {family}。"; return false; }
             var registry = binding.Invoke("validationRegistry");
             if (registry == null) { error = "WPF 关卡资源库尚未加载。"; return false; }
-            var graph = binding.ById(family, id, 21001)
-                ?? binding.Graphs(family, registry, nativeFamily).FirstOrDefault(g => g.Id == id);
+            var graph = binding.ById(family, id, 21001);
+            if (graph == null)
+            {
+                var familyList = (IEnumerable)binding.Invoke("validationFamilies")!;
+                var nativeFamily = familyList.Cast<object?>().FirstOrDefault(f => Convert.ToInt32(f) == family);
+                if (nativeFamily != null) graph = binding.Graphs(family, registry, nativeFamily).FirstOrDefault(g => g.Id == id);
+            }
             if (graph == null) { error = $"当前编辑器没有登记节点图 {id}（资源族 {family}）。"; return false; }
             var managerType = editor.GetType(EditorProfile.Get("windowManager"), true)!;
             var manager = managerType.GetMethod(EditorProfile.Get("windowInstance"), BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);

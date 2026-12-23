@@ -33,12 +33,12 @@ internal sealed partial class LevelEdits
             var key=kind==13?GraphHeader(row):Wire.One(DefinitionHeader(row),1);
             var asset=Wire.One(doc,1);
             ulong family=Proto.Number(key,2);
-            bool server=family is 20000 or 20003 or 20005;
+            bool server=GraphFamilies.IsServer(family);
             var expected=kind==14?(23UL,0UL):server?(5UL,0UL):(1UL,3UL);
             if(Wire.Num(asset,1)!=0 || (Wire.Num(asset,2),Wire.Num(asset,3))!=expected ||
                 Proto.Number(asset,4)!=Proto.Number(key,5))
                 throw new InvalidDataException("Mismatched compound asset identity");
-            if(kind==13 && !server && family is not (20001 or 20002 or 20007 or 20008 or 20009))
+            if(kind==13 && !GraphFamilies.IsKnown(family))
                 throw new InvalidDataException("Unknown compound graph family");
             var used=kind==13?usedGraphs:usedNodes;
             var fresh=used.Where(i=>i>=0x60000000 && i<0x60400000).DefaultIfEmpty(0x60000000UL).Max()+1;
@@ -57,7 +57,7 @@ internal sealed partial class LevelEdits
                 var row=RemapGraphCalls(item.Row,graphKeys);
                 row=Wire.Edit(row,1,g=>Wire.Edit(g,1,k=>SetNumber(k,5,item.Fresh)));
                 Proto.Blob(output,4,row);
-                published.Add(family is 20000 or 20003 or 20005?(5UL,0UL,item.Fresh):(1UL,3UL,item.Fresh));
+                published.Add(GraphFamilies.IsServer(family)?(5UL,0UL,item.Fresh):(1UL,3UL,item.Fresh));
                 continue;
             }
             var header=DefinitionHeader(item.Row);

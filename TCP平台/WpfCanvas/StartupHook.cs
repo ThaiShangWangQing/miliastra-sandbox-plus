@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Collections;
 using System.IO;
 using System.IO.Pipes;
 using System.Reflection;
@@ -129,16 +128,19 @@ internal static class CanvasSelection
     }
 
     // Only visible graph canvases are eligible. Multiple controls can share a DataContext.
-    internal static IEnumerable<object> Canvases(DependencyObject visual)
+    internal static IEnumerable<object> Canvases(DependencyObject visual) =>
+        Roots(visual).Select(element => element.DataContext);
+
+    internal static IEnumerable<FrameworkElement> Roots(DependencyObject visual)
     {
         if (visual is UIElement {IsVisible:false}) yield break;
         if (visual is FrameworkElement {DataContext: {} model} && model.GetType().FullName==CanvasType)
         {
-            yield return model;
+            yield return (FrameworkElement)visual;
             yield break;
         }
         for (int i=0;i<VisualTreeHelper.GetChildrenCount(visual);i++)
-            foreach(var canvas in Canvases(VisualTreeHelper.GetChild(visual,i))) yield return canvas;
+            foreach(var root in Roots(VisualTreeHelper.GetChild(visual,i))) yield return root;
     }
 
     internal static string Token(object canvas)
@@ -150,30 +152,39 @@ internal static class CanvasSelection
     internal static object SelectNode(object canvas, uint nodeId) =>
         Execute(Application.Current, new Request("set", Token(canvas), [nodeId.ToString()]));
 
+    private static Dictionary<uint,uint> NodeIds(object canvas)
+    {
+        var ids=new Dictionary<uint,uint>();
+        foreach (var node in EditorCommands.Collection(canvas,"vmNodes"))
+            ids.Add((uint)EditorCommands.Property(node,"id"),(uint)EditorCommands.Call(node,EditorProfile.Get("runtimeId"))!);
+        return ids;
+    }
+
+    private static object Selection(object canvas) =>
+        canvas.GetType().GetField(EditorProfile.Get("selectionField"),InstancePrivate)!.GetValue(canvas)!;
+
+    private static HashSet<uint> Read(object manager) =>
+        new((HashSet<uint>)EditorCommands.Call(manager,EditorProfile.Get("readSelection"))!);
+
+    private static string[] Selected(Dictionary<uint,uint> ids, HashSet<uint> selected) =>
+        ids.Where(n=>selected.Contains(n.Value)).Select(n=>n.Key).Order().Select(n=>n.ToString()).ToArray();
+
+    internal static string[] Selected(object canvas) => Selected(NodeIds(canvas), Read(Selection(canvas)));
+
     private static object Execute(Application app, Request request)
     {
         var views = app.Windows.Cast<Window>().SelectMany(Canvases).Distinct(ReferenceEqualityComparer.Instance);
         var list = new List<object>();
         foreach (var canvas in views)
         {
-            var type = canvas.GetType();
             var graph = EditorProfile.Graph(canvas);
             if (graph==null) continue;
             var token = Token(canvas);
             if (request.Action=="set" && token!=request.Canvas) continue;
-            var manager = type.GetField(EditorProfile.Get("selectionField"),InstancePrivate)!.GetValue(canvas)!;
-            var nodeList = (IEnumerable)type.GetProperty("vmNodes")!.GetValue(canvas)!;
-            var ids = new Dictionary<uint,uint>();
-            foreach (var node in nodeList)
-            {
-                var nt=node.GetType();
-                uint saved=(uint)nt.GetProperty("id")!.GetValue(node)!;
-                uint runtime=(uint)nt.GetMethod(EditorProfile.Get("runtimeId"))!.Invoke(node,null)!;
-                ids.Add(saved,runtime);
-            }
+            var manager = Selection(canvas);
+            var ids = NodeIds(canvas);
             var mt=manager.GetType();
-            HashSet<uint> Read() => new((HashSet<uint>)mt.GetMethod(EditorProfile.Get("readSelection"))!.Invoke(manager,null)!);
-            var original=Read();
+            var original=Read(manager);
             if (request.Action=="set")
             {
                 if (request.Nodes==null) throw new InvalidDataException("缺少节点列表");
@@ -183,7 +194,7 @@ internal static class CanvasSelection
                     else throw new InvalidDataException($"当前画布中没有节点 {id}");
                 void Apply(HashSet<uint> target)
                 {
-                    var current=Read();
+                    var current=Read(manager);
                     // The native rectangle-selection path updates each target's highlight,
                     // then raises one selection-changed callback for the entire set.
                     var change=mt.GetMethod(EditorProfile.Get("changeSelection"),InstancePrivate)!;
@@ -199,17 +210,18 @@ internal static class CanvasSelection
                 try
                 {
                     Apply(desired);
-                    if (!Read().SetEquals(desired)) throw new InvalidOperationException("原生选区回读不一致");
+                    if (!Read(manager).SetEquals(desired)) throw new InvalidOperationException("原生选区回读不一致");
                 }
                 catch { Apply(original); throw; }
             }
             else if (request.Action!="get") throw new InvalidDataException("未知画布操作");
-            var selected=Read();
+            var identity=LiveGraph.Identity(canvas);
             var graphName=graph.GetType().GetProperty("name")!.GetValue(graph);
             list.Add(new {canvas=token, name=graphName?.GetType().GetProperty("Value")?.GetValue(graphName)?.ToString(),
+                family=identity.Family, id=identity.Id, compound=identity.Compound,
                 resource=graph.GetType().GetProperty("resourceItemTextGuid")!.GetValue(graph)?.ToString(),
                 nodes=ids.Keys.Order().Select(n=>n.ToString()).ToArray(),
-                selected=ids.Where(n=>selected.Contains(n.Value)).Select(n=>n.Key).Order().Select(n=>n.ToString()).ToArray()});
+                selected=Selected(ids,Read(manager))});
         }
         if(request.Action=="set" && list.Count!=1) throw new InvalidOperationException("画布已关闭或切换，请重新读取");
         return new {canvases=list};

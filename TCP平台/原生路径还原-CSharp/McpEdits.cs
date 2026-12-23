@@ -282,6 +282,8 @@ internal sealed partial class LevelEdits
             var incoming=Bytes("recordBase64");
             if(Key(incoming)!=requested || !Wire.One(Wire.One(incoming,1),1).AsSpan().SequenceEqual(Wire.One(g,1)))
                 throw new InvalidDataException("Replacement graph identity differs");
+            foreach(var node in Proto.Records(Wire.One(incoming,1),3))
+                CheckNodeFamily(requested.Family,Wire.One(node,2));
             record=incoming;
         }
         else
@@ -292,6 +294,12 @@ internal sealed partial class LevelEdits
                 if(op!="variable.add" && (index<0 || index>=Proto.Records(g,6).Count())) throw new InvalidDataException("Variable index out of range");
                 g=Wire.Edit(g,6,v=>op!="variable.add" && i++==index?(op=="variable.remove"?null:Bytes("recordBase64")):v,op=="variable.add"?Bytes("recordBase64"):null);
             }
+            else if((op is "edge.connect" or "edge.disconnect") && a["from"]!=null && a["to"]!=null)
+            {
+                g=ChangeDeclaredLink(g,section,requested.Family,a,op=="edge.connect");
+                if(op=="edge.connect" && a["to"]!["kind"]!.GetValue<int>()==3)
+                    g=InferLinkedTypes(g,section,requested.Family,Num("nodeId"));
+            }
             else
             {
                 var nodes=Proto.Records(g,3).ToDictionary(n=>Proto.Number(n,1));
@@ -301,24 +309,14 @@ internal sealed partial class LevelEdits
                     throw new InvalidDataException("Node identity conflict");
                 byte[]? replacement=null;
                 if(op=="node.instantiate")
-                {
-                    var definition=Bytes("definitionKeyBase64");
-                    if(Wire.Num(definition,1)!=10001 || Wire.Num(definition,5)==0)
-                        throw new InvalidDataException("Invalid node definition key");
-                    byte[] baseKey=definition;
-                    if(Wire.Num(definition,3)==22001)
-                    {
-                        var header=Proto.Records(section,2).Select(DefinitionHeader)
-                            .Single(h=>InstructionKey.From(Wire.One(h,1))==InstructionKey.From(definition));
-                        baseKey=Wire.One(header,2);
-                    }
-                    else if(Wire.Num(definition,3)!=22000) throw new InvalidDataException("Unsupported node definition class");
-                    replacement=Wire.Join(Wire.UInt(1,id),Wire.Blob(2,definition),Wire.Blob(3,baseKey));
-                }
+                    replacement=InstantiateNode(section,requested.Family,id,Bytes("definitionKeyBase64"),a["valueType"]?.GetValue<string>());
+                else if(op is "pin.add" or "pin.set" or "pin.reset")
+                    replacement=ChangePin(section,nodes,requested.Family,id,op,a);
                 else if(op is "node.add" or "node.replace")
                 {
                     replacement=Bytes("recordBase64");
                     if(Proto.Number(replacement,1)!=id) throw new InvalidDataException("Node ID differs from record");
+                    CheckNodeFamily(requested.Family,Wire.One(replacement,2));
                 }
                 else if(op=="node.move")
                 {
@@ -336,37 +334,21 @@ internal sealed partial class LevelEdits
                 else if(op!="node.remove")
                 {
                     var n=nodes[id];
-                    var pinKey=op=="pin.add" ? new Port(a["kind"]!.GetValue<ulong>(),a["index"]!.GetValue<ulong>()).Key()
-                        : Bytes("pinKeyBase64");
-                    var requestedPin=Port.Read(pinKey);
-                    bool Match(byte[] p)=>op=="pin.add" ? Port.Read(Wire.One(p,1))==requestedPin
-                        : Wire.One(p,1).AsSpan().SequenceEqual(pinKey);
+                    var pinKey=Bytes("pinKeyBase64");
+                    bool Match(byte[] p)=>Wire.One(p,1).AsSpan().SequenceEqual(pinKey);
                     var old=Proto.Records(n,4).SingleOrDefault(Match);
                     var pin=old??Wire.Join(Wire.Blob(1,pinKey),Wire.Blob(2,pinKey));
-                    if(op=="pin.add")
-                    {
-                        if(old!=null) throw new InvalidDataException("目标引脚已存在");
-                        var config=NodeConfig(section,n) ?? throw new InvalidDataException("该节点的定义不可用");
-                        var declared=DeclaredPins(config).SingleOrDefault(p=>Port.Read(Wire.One(p,3))==requestedPin)
-                            ?? throw new InvalidDataException("节点定义未声明此类型和编号的引脚");
-                        var type=Proto.Records(declared,4).SingleOrDefault();
-                        if(type!=null && Wire.Num(type,4)!=0)
-                            pin=Wire.Join(pin,Wire.UInt(4,Wire.Num(type,4)));
-                    }
-                    else if(op=="pin.reset") pin=Wire.Edit(pin,3,_=>null);
-                    else if(op=="pin.set") pin=Wire.Edit(pin,3,_=>null,Bytes("valueBase64"));
-                    else
-                    {
-                        var link=Bytes("linkBase64");
-                        if(!nodes.ContainsKey(Proto.Number(link,1))) throw new InvalidDataException("Unknown link endpoint");
-                        pin=Wire.Edit(pin,5,l=>l.AsSpan().SequenceEqual(link)?null:l,op=="edge.connect"?link:null);
-                    }
+                    var link=Bytes("linkBase64");
+                    if(!nodes.ContainsKey(Proto.Number(link,1))) throw new InvalidDataException("Unknown link endpoint");
+                    pin=Wire.Edit(pin,5,l=>l.AsSpan().SequenceEqual(link)?null:l,op=="edge.connect"?link:null);
                     replacement=Wire.Edit(n,4,p=>Match(p)?pin:p,old==null?pin:null);
                 }
                 g=Wire.Edit(g,3,n=>{
                     if(Proto.Number(n,1)==id) return replacement;
                     return op=="node.remove"?Wire.Edit(n,4,p=>Wire.Edit(p,5,l=>Wire.Num(l,1)==id?null:l)):n;
                 },adding?replacement:null);
+                if(op=="pin.set" && a["value"]!=null)
+                    g=InferLinkedTypes(g,section,requested.Family,id);
             }
             record=Wire.Edit(record,1,_=>g);
         }

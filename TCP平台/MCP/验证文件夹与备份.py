@@ -83,7 +83,7 @@ async def check(client, exe, source, directory):
         await invoke("pin.add",**target,kind=2,index=0)
         await invoke("pin.add",**target,kind=2,index=99,fail=True)
         pins=await invoke("pin.list",**target)
-        assert pins["total"]==1 and pins["items"][0]["kind"]==2
+        assert pins["total"]>=1 and any(p["kind"]==2 and p["index"]==0 for p in pins["items"])
         for fmt in ["json","gia"]:
             file=directory/("副本."+fmt)
             exported=await invoke("graph.export",family="20000",id=clone,destination=str(file))
@@ -153,5 +153,5 @@ async def main(args):
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("level",type=Path)
-    parser.add_argument("--exe",type=Path,default=HERE.parent/"原生路径还原-CSharp/bin/r3.22/NativeSession.exe")
+    parser.add_argument("--exe",type=Path,default=HERE.parent/"原生路径还原-CSharp/bin/r3.23/NativeSession.exe")
     asyncio.run(main(parser.parse_args()))

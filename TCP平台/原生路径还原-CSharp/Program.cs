@@ -236,7 +236,11 @@ async Task Serve(Socket socket)
             else if(cmd==1013)
             {
                 if(Wire.Num(body,5) is not (3 or 6 or 7)) continue;
-                try { revision=level.Commit(revision,root=>Wire.Num(body,5)==7 ? LevelEdits.DeleteFolder(root,body) : LevelEdits.EditFolder(root,body)); }
+                try { revision=level.Commit(revision,root=>{
+                    var op=Wire.Num(body,5);
+                    if(op==6) root=LevelEdits.EnsureImportCategory(root,Wire.Num(body,1));
+                    return op==7 ? LevelEdits.DeleteFolder(root,body) : LevelEdits.EditFolder(root,body);
+                }); }
                 catch(InvalidDataException ex) { Console.Error.WriteLine($"1013: {ex.Message}"); }
                 var tree=level.Open().Packets.Where(p=>p.Command==1010)
                     .Single(p=>Wire.Num(Wire.One(p.Body,1),1)==Wire.Num(body,1));
@@ -276,7 +280,7 @@ async Task Serve(Socket socket)
                             published.Remove((family,id)); clientView.Remove((family,id));
                         }
                         var packets=level.Open().Packets;
-                        var resourceKey=graph ? (family is 20000 or 20003 or 20005 ? Wire.UInt(2,5) : Wire.Join(Wire.UInt(2,1),Wire.UInt(3,3))) : Wire.UInt(2,30);
+                        var resourceKey=graph ? (GraphFamilies.IsServer(family) ? Wire.UInt(2,5) : Wire.Join(Wire.UInt(2,1),Wire.UInt(3,3))) : Wire.UInt(2,30);
                         var remaining=packets.Where(p=>p.Command==1017).SelectMany(p=>Proto.Records(p.Body,1))
                             .SingleOrDefault(g=>Wire.One(g,1).AsSpan().SequenceEqual(resourceKey));
                         byte[] group=remaining==null ? Wire.Blob(1,resourceKey) : Wire.Edit(remaining,3,_=>null);

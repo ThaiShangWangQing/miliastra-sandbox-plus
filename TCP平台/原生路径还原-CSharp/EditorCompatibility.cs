@@ -90,8 +90,11 @@ internal static class EditorCompatibility
         Bridge("windowManager", ("openGraph", 4), ("openCompound", 4));
         if (config.TryGetValue("openGraphKey", out var keyLookup)) CheckType("windowManager", [], [keyLookup], []);
         else missing.Add("profile.openGraphKey");
-        Bridge("resourceKey", ("graphKeyLookup", 0), ("definitionKeyLookup", 0));
-        Bridge("compoundModel", ("compoundImplementation", 0));
+        Bridge("resourceKey", ("graphKeyLookup", 0), ("definitionKeyLookup", 0), ("keyFamily", 0), ("keyKind", 0));
+        Bridge("graphModel", ("canvasKeyGetter", 0));
+        Bridge("pinView", ("pinViewDefinition", 0));
+        Bridge("pinConfig", ("pinDeclaredKey", 0));
+        Bridge("compoundModel", ("compoundImplementation", 0), ("canvasKeyGetter", 0));
         Bridge("editorTab", ("tabContent", 0));
         Bridge("compoundTab", ("sourceCompound", 0));
         Bridge("menuEntry", ("menuClick", 0));
