@@ -22,7 +22,7 @@ internal static class LiveRefresh
 
     private static string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
-    private static IEnumerable<object> OpenCanvases()
+    internal static IEnumerable<object> OpenCanvases()
     {
         // Inactive documents can be absent from the WPF visual tree. The native
         // tab manager retains their view models, including unsaved changes.

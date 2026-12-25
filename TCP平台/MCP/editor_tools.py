@@ -328,15 +328,15 @@ def dispatch(name,a):
         def capability(entry):
             op = entry["operation"]
             if op in workspace_tools.CANVAS_READS and info["data"].get("canvasProtocol",0)<3:
-                return dict(entry,available=False,reason="需要 v1.15.0 的宿主及画布扩展，请关闭旧会话后重开")
+                return dict(entry,available=False,reason="需要 v1.16.0-beta.1 的宿主及画布扩展，请关闭旧会话后重开")
             if op=="graph.diagnostics" and not info["data"].get("graphInventory"):
-                return dict(entry,available=False,reason="目录诊断需要支持关卡图索引的宿主 r3.24")
+                return dict(entry,available=False,reason="目录诊断需要支持关卡图索引的宿主 r3.25")
             if op in {"pin.set", "node.instantiate"} and info["data"].get("pinProtocol",0)<2:
-                return dict(entry,available=False,reason="请在 v1.15.0 或更新的本地服务上使用此契约")
+                return dict(entry,available=False,reason="请在 v1.16.0-beta.1 或更新的本地服务上使用此契约")
             if entry["operation"] in workspace_tools.BRIDGE and (
                     info["data"].get("canvasProtocol",0)<2 or not info["data"].get("wpfRegistered")
                     or not info["data"].get("connections")):
-                return dict(entry,available=False,reason="需要 r3.24 宿主及已连接的 r1.15.0 离线 WPF")
+                return dict(entry,available=False,reason="需要 r3.25 宿主及已连接的 r1.16.0 离线 WPF")
             if entry["operation"].startswith("ui.canvas.") and not info["data"].get("canvasProtocol"):
                 return dict(entry,available=False,reason="画布选区需要 r3.12 宿主和随包画布组件")
             if entry["domain"]=="ui" and not (info["data"].get("wpfRegistered") and info["data"]["connections"]):

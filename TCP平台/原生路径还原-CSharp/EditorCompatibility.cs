@@ -54,7 +54,20 @@ internal static class EditorCompatibility
         CheckType("onlineRegistry",[],[],[Binding("onlineRegistryChildren"),Binding("onlineRegistryEntries")],
             Binding("onlineRegistryGroup"));
         CheckType("onlineFolderManager",[],[],[Binding("onlineCategories")]);
-        CheckType("onlineFolderCategory",[],[],[Binding("onlineFolders")]);
+        CheckType("onlineFolderCategory",[],[],[Binding("onlineFolders"),Binding("onlineFolderRoot"),Binding("onlineFolderUncategorized")]);
+        CheckType("onlineScriptModel",["name","path"],[Binding("canvasKeyGetter"),Binding("onlineScriptReload")],[]);
+        CheckType("onlineLogModel",["vmLogEnabled","vmGraphLogFilter","vmBtnLogSwitch"],
+            [Binding("onlineWatchDisable")],[]);
+        CheckType("onlineWatchCategory",[],[Binding("onlineWatchScriptRoot")],[]);
+        CheckType("onlineWatchSwitchModel",["isChecked"],[Binding("onlineWatchSwitchUpdate")],[]);
+        CheckType("onlineLogFilter",["vmSelectGraphChanged","isClientScriptChecked","vmSelectServerGraphCount",
+            "vmSelectClientGraphCount","vmGraphFilterExplorer"],[Binding("onlineWatchSelect"),Binding("onlineWatchClear"),
+            Binding("onlineWatchSync"),Binding("onlineWatchCommit")],
+            [Binding("onlineServerWatch"),Binding("onlineClientWatch")]);
+        CheckType("onlineSignalPanel",[],[Binding("onlineSignalReset"),Binding("onlineSignalApply")],[Binding("onlineSignalTable")]);
+        CheckType("onlineSignalModel",[],[Binding("onlineSignalCreate"),Binding("onlineSignalRemove"),Binding("onlineSignalRows")],[]);
+        CheckType("onlineSignalRow",[],[Binding("onlineSignalRename"),Binding("onlineSignalName"),Binding("onlineSignalParameters")],[]);
+        CheckType("onlineCompoundService",[],[Binding("onlineCompoundCreate"),Binding("onlineCompoundRemove"),Binding("onlineCompoundExtract")],[]);
         CheckType("onlineFolder",[],[],[Binding("onlineFolderId"),Binding("onlineFolderEntries"),"parent","categoryName"]);
         CheckType("onlineFolderEntry",[],[],[Binding("onlineEntryId"),"itemType"]);
         CheckType("windowManager",[],[config["windowInstance"],config["openGraph"],config["openCompound"]],[]);
@@ -105,6 +118,11 @@ internal static class EditorCompatibility
         Bridge("canvas", ("detachGraph",1), ("clearCanvas",0), ("bindCanvas",2));
         Bridge("graphModel", ("clearGraph",0));
         Bridge("historyType", ("clearGraphHistory",0));
+        Bridge("onlineFolderCategory", ("onlineCreateFolder",4), ("onlineRenameFolder",3),
+            ("onlineDeleteFolder",1), ("onlineMoveFolder",3), ("onlineMoveEntry",3));
+        Bridge("graphCodec", ("onlineCreateGraph",4), ("onlineRenameGraph",2), ("onlineDeleteGraph",2),
+            ("onlineCreateScript",3), ("onlineDeleteScript",1));
+        Bridge("graphCodec", ("onlineCanEdit",1));
         if (config.TryGetValue("openTabsField",out var tabs) && config.ContainsKey("tabManagerType"))
             CheckType("tabManagerType",[],[],[tabs]);
         else missing.Add("profile.openTabsField");

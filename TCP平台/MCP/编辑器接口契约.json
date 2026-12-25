@@ -1,6 +1,6 @@
 {
   "contractVersion": "1.11.0",
-  "backendBaseline": "NativeSession r3.24 / WPF CN 7.3.0.49816948",
+  "backendBaseline": "NativeSession r3.25 / WPF CN 7.3.0.49816948",
   "supportedProtocolDesign": [
     "2025-11-25",
     "2026-07-28"

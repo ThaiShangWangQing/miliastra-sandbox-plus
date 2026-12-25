@@ -685,7 +685,7 @@ internal static class CommentHistory
     {
         public Action? Previous;
         public readonly Dictionary<int,Entry> Entries=[];
-        public readonly Dictionary<int,(WeakReference<object> Step,CommentChange Change)> RemoteEntries=[];
+        public readonly Dictionary<int,(WeakReference<object> Step,IChange Change)> RemoteEntries=[];
         public int Last;
         public bool Inside;
     }
@@ -693,8 +693,9 @@ internal static class CommentHistory
     // entries. A strong dictionary here would keep every closed graph alive.
     private static readonly ConditionalWeakTable<object,State> States=new();
 
+    internal interface IChange { void Restore(bool undo); }
     internal sealed record CommentChange(string Key, List<NoteRun>? Before, List<NoteRun>? After,
-        (double Width, double Height)? BeforeSize, (double Width, double Height)? AfterSize)
+        (double Width, double Height)? BeforeSize, (double Width, double Height)? AfterSize) : IChange
     {
         public void Restore(bool undo)
         {
@@ -705,7 +706,7 @@ internal static class CommentHistory
         }
     }
 
-    internal static void CommitRemote(object history, string name, CommentChange change, Action edit)
+    internal static void CommitRemote(object history, string name, IChange change, Action edit)
     {
         var state = StateFor(history);
         if (state.Inside) throw new InvalidOperationException("正在处理注释历史记录");
@@ -715,15 +716,15 @@ internal static class CommentHistory
         {
             var scope = history.GetType().Assembly.GetType(EditorProfile.Get("historyScope"), true)!;
             var begin = scope.GetMethod(EditorProfile.Get("beginNamedHistory"))!;
-            change.Restore(false);
             try
             {
+                change.Restore(false);
                 using (var transaction = (IDisposable)begin.Invoke(null, [history, name])!) edit();
                 var index = Index(history);
-                if (index != before + 1) throw new InvalidOperationException("编辑器没有记录注释变更");
+                if (index != before + 1) throw new InvalidOperationException("编辑器没有记录变更");
                 foreach (var key in state.RemoteEntries.Keys.Where(k => k >= index).ToArray()) state.RemoteEntries.Remove(key);
                 foreach (var key in state.Entries.Keys.Where(k => k >= index).ToArray()) state.Entries.Remove(key);
-                var step = NativeStep(history, index) ?? throw new InvalidOperationException("找不到注释历史记录");
+                var step = NativeStep(history, index) ?? throw new InvalidOperationException("找不到历史记录");
                 state.RemoteEntries[index] = (new WeakReference<object>(step), change);
                 state.Last = index;
             }
@@ -779,7 +780,7 @@ internal static class CommentHistory
             finally { state.Inside=false; }
             int index=Index(history);
             if(index!=before+1)throw new InvalidOperationException("编辑器没有记录单独的注释变更");
-            var step=NativeStep(history,index)??throw new InvalidOperationException("找不到注释历史记录");
+            var step=NativeStep(history,index)??throw new InvalidOperationException("找不到历史记录");
             if(newText!=null)RenameLast(history,name);
             foreach (var k in state.RemoteEntries.Keys.Where(k => k >= index).ToArray()) state.RemoteEntries.Remove(k);
             foreach (var k in state.Entries.Keys.Where(k => k >= index).ToArray()) state.Entries.Remove(k);

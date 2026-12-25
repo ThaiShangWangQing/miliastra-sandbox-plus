@@ -47,18 +47,24 @@ import subprocess
 from copy import deepcopy
 from editor_tools import validate
 import online_read as reads
+import online_edit as edits
 
 # Keep the original editing tools. The query endpoint has a different action
 # allowlist and schema. Never forward its caller-provided operation to a writer.
 for key in sorted(reads.READS):
     OPERATIONS.setdefault(key,reads.description(key))
+for key in sorted(edits.SCHEMAS):
+    OPERATIONS[key]=edits.DESCRIPTIONS.get(key,reads.description(key))
+OPERATIONS["graph.edit"]="在同一已打开的普通图上批量编辑。支持预演、修订检查和原生保存。"
+OPERATIONS["script.reload"]="调用 WPF 原生脚本同步命令。脚本源文件和关卡内保存的正文分别用 script.get、script.read 检查。"
+OPERATIONS["debug.watch.set"]="提交日志面板监听选区，settingsRevision 取自 debug.watch.live。observed 仅确认 WPF 面板，重连后请重新核对。"
 OPERATIONS["ui.canvas.select"]="选择已打开画布中的节点，使用 canvas 和 nodeIds。"
 NAVIGATION={"ui.focus","ui.select","ui.expand","ui.collapse","ui.canvas.select"}
 
 def call(pid, action, session=None, args=None):
     if type(pid) is not int or not 0<pid<=0xffffffff:raise ValueError("无效进程编号")
     if action!="session.info":
-        if action not in OPERATIONS and action!="graph.comment.read":raise ValueError("未知的在线编辑操作")
+        if action not in OPERATIONS and action not in ("graph.comment.read","canvas.project"):raise ValueError("未知的在线编辑操作")
         if not re.fullmatch("[0-9a-f]{32}",session or ""):raise ValueError("请先查询当前在线会话")
     if args is None:args={}
     if not isinstance(args,dict):raise ValueError("操作参数应为对象")
@@ -70,7 +76,10 @@ def call(pid, action, session=None, args=None):
     reply=request_pipe(PREFIX+str(pid),dict(Action=action,Session=session,Canvas=args.get("canvas"),
                                               Nodes=args.get("nodes"),Arguments=args))
     if "error" in reply:
-        raise Failure("SESSION_MISMATCH" if action=="session.check" else "WPF_ERROR",str(reply["error"]))
+        reason=str(reply["error"])
+        code="SESSION_MISMATCH" if action=="session.check" else "WPF_ERROR"
+        if "EDIT_CONFLICT" in reason:code="EDIT_CONFLICT"
+        raise Failure(code,reason)
     return reply
 
 def sessions():
@@ -92,11 +101,16 @@ def invoke(name,args):
     if name=="online_sessions":return dict(status="ok",data=dict(sessions=sessions()),source="live")
     if name=="online_operations":
         return dict(status="ok",source="static",data=dict(operations=OPERATIONS,readOnlyOperations=sorted(reads.READS),
-                      requiresSave=sorted(reads.SAVED),total=len(OPERATIONS)))
+                      requiresSave=sorted(reads.SAVED),canvasOperations=sorted(edits.BATCH),
+                      nativeOperations=sorted(edits.NATIVE),total=len(OPERATIONS)))
     if name=="online_describe":
         op=args["operation"]
         entry=reads.describe(op) if op in reads.READS else dict(operation=op,description=OPERATIONS[op],readOnly=False)
         if op in NAVIGATION:entry["inputSchema"]=reads.OPS[op]["inputSchema"]
+        if op in edits.SCHEMAS:entry["inputSchema"]=edits.SCHEMAS[op]
+        if op=="graph.edit":entry["inputSchema"]=edits.BATCH_SCHEMA
+        if op in edits.CANVAS or op=="graph.edit":
+            entry.update(target="visibleCanvas",preview=True,save="request",atomicScope="singleGraph")
         if op=="graph.capture":
             entry["invokeOnly"]="使用 online_invoke 且提供 destination 时会写入新的 PNG 文件。online_query 禁止文件导出。"
         return dict(status="ok",data=entry,source="static")
@@ -110,12 +124,17 @@ def invoke(name,args):
         else:value=reads.content.update_knowledge(dict(args,mode="preview"))
         return dict(status="ok",data=value,source="knowledge")
     target=args['pid'],args['session']
+    if name=="online_graph_edit":
+        data=edits.change(call,*target,"graph.edit",{k:v for k,v in args.items() if k not in ("pid","session")})
+        return dict(status="ok",source="live",data=data)
     if name in reads.ALIASES:
         op=reads.ALIASES[name]
         params={k:v for k,v in args.items() if k not in ("pid","session","revision")}
     else:
         op=args["operation"]
         params=args.get("arguments",{})
+    if name=="online_invoke" and (op in edits.SCHEMAS or op=="graph.edit"):
+        return dict(status="ok",data=edits.change(call,*target,op,params),source="live")
     if name=="online_invoke" and (op not in reads.READS or (op=="graph.capture" and "destination" in params)):
         return dict(status="ok",data=call(target[0],op,target[1],params),source="live")
     return query(*target,op,params,args.get("revision"))
@@ -132,13 +151,15 @@ def request_schema(ops,query_only=False):
 TOOLS=[
     tool("online_sessions","查询正在运行的在线编辑器会话。切关或重连后重新读取。",reads.schema()),
     tool("online_operations","列出操作、只读白名单和需要本地存档的操作。",reads.schema()),
-    tool("online_describe","读取单个操作的说明和只读参数模式。",reads.schema(
+    tool("online_describe","读取操作说明、参数要求和预演能力。",reads.schema(
         {"operation":{"type":"string","enum":sorted(OPERATIONS)}},["operation"])),
     tool("online_query","仅读取，不执行保存、文件导出、界面编辑或切换。source 为 live、saved、static 或 memory。",
          request_schema(reads.READS,True)),
-    tool("online_invoke","通过 WPF 操作当前游戏关卡，或调用已登记查询。编辑默认留在画布，save=true 向游戏请求保存。",
+    tool("online_invoke","操作当前 WPF。画布批量编辑可预演。目录、信号、脚本和定义操作可能立即提交。请先调用 online_describe。",
          request_schema(OPERATIONS),False)
 ]
+TOOLS.append(tool("online_graph_edit",OPERATIONS["graph.edit"],reads.schema(
+    dict(**reads.BIND,**edits.BATCH_SCHEMA["properties"]),["pid","session","family","id","changes"]),False))
 for name,op in reads.ALIASES.items():
     spec=deepcopy(reads.SCHEMAS[op])
     spec["properties"].update(reads.BIND)
@@ -216,7 +237,7 @@ def read_uri(uri):
 async def read_resource(ctx,params):
     return types.ReadResourceResult(contents=[await asyncio.to_thread(read_uri,str(params.uri))])
 
-server=Server("beyond-online-editor",version="1.2.0",on_list_tools=list_tools,on_call_tool=call_tool,
+server=Server("beyond-online-editor",version="1.3.0",on_list_tools=list_tools,on_call_tool=call_tool,
              on_list_resources=resources,on_list_resource_templates=templates,on_read_resource=read_resource)
 async def stdio():
     async with stdio_server() as (reader,writer):

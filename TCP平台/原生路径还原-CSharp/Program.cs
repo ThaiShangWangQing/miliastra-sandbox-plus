@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using Microsoft.Win32;
 
 if(args is ["--online-read", ..]) return OnlineRead.Command(args);
+if(args is ["--online-backup",_]) return OnlineRead.Command(args);
 if(args is ["--validate-saved-readonly",var savedPath]) return await ContentValidation.Command(savedPath,onlineRead:true);
 if(args is ["--check-editor",var dll,var profile])return EditorCompatibility.Check(dll,profile);
 if(args is ["--check-level", var inputLevel])
@@ -106,6 +107,8 @@ async Task Serve(Socket socket)
     var clientView=new Dictionary<(ulong Family,ulong Id),byte[]>();
     var definitionSync=new LevelEdits.DefinitionSync();
     bool awaitingInitialSync=true;
+    bool callbacksActive=false;
+    byte[]? requestedSync=null;
     byte[]? pendingSignals=null;
     AssetLibrary? library=null;
     var previews=new PrefabPreview();
@@ -122,6 +125,10 @@ async Task Serve(Socket socket)
                 return;
             }
             using var dispatch=await control.EnterAsync();
+            // Only a callback-capable client answers the startup 1018. Basic
+            // request/reply peers expect 1015 even for repeated identical saves.
+            if(ready && cmd==1019) callbacksActive=true;
+            if(cmd is not (0 or 1014 or 1016 or 1019)) requestedSync=null;
             if (!ready)
             {
                 if (cmd != 1001) return;
@@ -202,6 +209,11 @@ async Task Serve(Socket socket)
             }
             else if(cmd==1014)
             {
+                // 7.3 also responds to 1015 with another full 1014. Do not
+                // request another sync for a byte-identical immediate echo.
+                var fingerprint=callbacksActive?System.Security.Cryptography.SHA256.HashData(body):null;
+                bool echo=fingerprint!=null && requestedSync!=null && requestedSync.AsSpan().SequenceEqual(fingerprint);
+                requestedSync=echo?null:fingerprint;
                 var received=Proto.Records(body,1).Select(w=>Wire.One(w,2)).ToDictionary(LevelEdits.Key);
                 // A full initialization (1017 flag 3) triggers an automatic rebuild in WPF.
                 // Its first full echo is the client's representation, prior to user edits.
@@ -231,9 +243,7 @@ async Task Serve(Socket socket)
                     {
                         level.SaveObservation?.Publish(revision,false,conflict.Message);
                         control.NotifyConflict("画布保存冲突，磁盘内容未覆盖。"+conflict.Message);
-                        // 1015 releases the native send queue. Disk success is checked
-                        // separately using the actual serialized graph and save receipt.
-                        await Send(stream,1015,[]);
+                        if(!echo) await Send(stream,1015,[]);
                         continue;
                     }
                     if(signalsComplete) pendingSignals=null;
@@ -246,7 +256,7 @@ async Task Serve(Socket socket)
                         clientView[key]=graph;
                         published.TryAdd(key,graph);
                     }
-                await Send(stream,1015,[]);
+                if(!echo) await Send(stream,1015,[]);
             }
             else if(cmd==1011 && Wire.Num(body,5)==3)
             {

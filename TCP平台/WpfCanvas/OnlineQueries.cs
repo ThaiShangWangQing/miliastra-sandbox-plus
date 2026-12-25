@@ -55,7 +55,7 @@ internal static class OnlineQueries
 
     // The native generic singleton getter constructs an empty model on first access.
     // Inspect the backing Lazy<T> so a request during startup cannot do that.
-    private static object Loaded(string type)
+    internal static object Loaded(string type)
     {
         var editor = Assembly.Load("BeyondEditor");
         var model = editor.GetType(EditorProfile.Get(type), true)!;
@@ -68,7 +68,7 @@ internal static class OnlineQueries
         return Property(lazy, "Value");
     }
 
-    private static object Field(object model, string key)
+    internal static object Field(object model, string key)
     {
         var name = EditorProfile.Get(key);
         var field = model.GetType().GetField(name, Instance) ?? throw new MissingFieldException(model.GetType().Name, name);
@@ -79,22 +79,22 @@ internal static class OnlineQueries
 
     // 10000 / family / 21001 is the ordinary graph branch. Walking the existing
     // tree includes client families omitted from the native server validation scan.
-    private static IDictionary? Families()
+    internal static IDictionary? Families()
     {
         var root = Field(Loaded("onlineRegistry"), "onlineRegistryRoot");
         return Children(root)[10000u] is { } graphs ? Children(graphs) : null;
     }
 
-    private static IDictionary? Entries(object? family) =>
+    internal static IDictionary? Entries(object? family) =>
         family != null && Children(family)[21001u] is { } group ? (IDictionary)Field(group, "onlineRegistryEntries") : null;
 
-    private static string Name(object graph)
+    internal static string Name(object graph)
     {
         var name = Property(graph, "name");
         return name.GetType().GetProperty("Value", Instance)!.GetValue(name) as string ?? "";
     }
 
-    private static void CheckKey(object graph, uint family, uint id)
+    internal static void CheckKey(object graph, uint family, uint id)
     {
         var key = Call(graph, EditorProfile.Get("canvasKeyGetter"))!;
         if (graph.GetType().FullName != EditorProfile.Get("graphModel") || (uint)Property(key, "id") != id ||

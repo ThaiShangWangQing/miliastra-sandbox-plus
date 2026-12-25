@@ -1,10 +1,10 @@
 # 离线 WPF 节点图编辑器 MCP
 
-千星沙箱 Plus v1.15.0 完整包内置离线 MCP 适配器 1.11.0 和 NativeSession r3.24，适配国服 WPF 7.3.0.49816948。MCP 通过当前 Windows 用户的命名管道接入正在使用的关卡。Agent 可以独立断开和重新附着。离线 WPF 和离线 MCP 使用同一套 GIL 提交、备份及整包导入代码。
+千星沙箱 Plus v1.16.0-beta.1 完整包内置离线 MCP 适配器 1.11.0 和 NativeSession r3.25，适配国服 WPF 7.3.0.49816948。MCP 通过当前 Windows 用户的命名管道接入正在使用的关卡。Agent 可以独立断开和重新附着。离线 WPF 和离线 MCP 使用同一套 GIL 提交、备份及整包导入代码。
 
-本文以离线模式为主。[在线 MCP 1.2.0 的参数、数据来源与使用示例](../../在线使用说明.md#在线查询与操作) 单独列出。在线提供 18 个工具、5 个资源模板和 69 项操作，其中 48 项接受 `online_query` 查询。
+本文以离线模式为主。[在线 MCP 1.3.0 的参数、数据来源与使用示例](../../在线使用说明.md#在线查询与操作) 单独列出。在线提供 19 个工具、5 个资源模板和 119 项操作，其中 51 项接受 `online_query` 查询。
 
-[7.3 适配说明](../../7.3适配说明.md) · [7.3 新节点保存验证](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.15.0/TCP平台/MCP/验证7.3节点.py)
+[7.3 适配说明](../../7.3适配说明.md) · [7.3 新节点保存验证](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.16.0-beta.1/TCP平台/MCP/验证7.3节点.py)
 
 ## 在线 WPF 连接
 
@@ -228,7 +228,7 @@
 
 ## WPF 画布和内容校验
 
-启动 r3.24 宿主和 r1.15.0 画布扩展。已启动的旧实例需要重新打开。以下界面动作独立执行，检查 `available` 后再调用。没有连接窗口时，仍能执行存档操作和 `validation.run`。
+启动 r3.25 宿主和 r1.16.0 画布扩展。已启动的旧实例需要重新打开。以下界面动作独立执行，检查 `available` 后再调用。没有连接窗口时，仍能执行存档操作和 `validation.run`。
 
 - `ui.open` 接受 family 和 id，也可传 resource 打开信号管理器、资源管理器、日志或负载等窗口。`ui.locate` 另外传 nodeId。操作复合画布时传 `compound:true` 和定义 ID。
 - `graph.layout` 整理全图，可用非空 nodeIds 限定范围。`graph.undo` 和 `graph.redo` 使用编辑器历史。
@@ -244,11 +244,11 @@
 
 ## 验证与数据位置
 
-下列回归脚本位于 [v1.15.0 源码](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/tree/v1.15.0/TCP平台/MCP)中。请先从源码部署并安装 MCP 依赖，将 `<PROJECT_ROOT>` 替换为本机源码根目录。
+下列回归脚本位于 [v1.16.0-beta.1 源码](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/tree/v1.16.0-beta.1/TCP平台/MCP)中。请先从源码部署并安装 MCP 依赖，将 `<PROJECT_ROOT>` 替换为本机源码根目录。
 
 本版提供 23 个 MCP 工具、5 个资源模板和 114 项可发现操作。`--details` 额外用存档中已有的连线和元件挂载执行拆卸、重连和回读。大包排障可用 `--trace` 记录 WPF 帧编号、长度和心跳时间。
 
-[验证MCP.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.15.0/TCP平台/MCP/验证MCP.py) 创建临时关卡副本，使用官方 SDK 从两个独立客户端发起事务并校验最终存档。可用 `--http` 测试双协议的 HTTP 通道，`--wpf` 同时启动界面，`--gia` 指定原始“起源一存档.gia”进行 12,970 条记录的回归。测试结束后退出该测试会话。下面的命令演示如何同时验证界面和 HTTP 服务。
+[验证MCP.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.16.0-beta.1/TCP平台/MCP/验证MCP.py) 创建临时关卡副本，使用官方 SDK 从两个独立客户端发起事务并校验最终存档。可用 `--http` 测试双协议的 HTTP 通道，`--wpf` 同时启动界面，`--gia` 指定原始“起源一存档.gia”进行 12,970 条记录的回归。测试结束后退出该测试会话。下面的命令演示如何同时验证界面和 HTTP 服务。
 
 ```powershell
 $python = "$env:LOCALAPPDATA\BeyondEditorMCP\python-v1\Scripts\python.exe"
@@ -256,11 +256,11 @@ $local = "$env:USERPROFILE\AppData\LocalLow\miHoYo\原神\BeyondLocal"
 & $python -X utf8 '<PROJECT_ROOT>\TCP平台\MCP\验证MCP.py' --level "$local\123456789\Beyond_Local_Save_Level\1073741843\1073741843.gil" --gia "$local\Beyond_Local_Export\起源一存档.gia" --wpf --http
 ```
 
-[验证文件夹与备份.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.15.0/TCP平台/MCP/验证文件夹与备份.py)、[验证信号编辑.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.15.0/TCP平台/MCP/验证信号编辑.py) 和 [验证复合节点.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.15.0/TCP平台/MCP/验证复合节点.py) 接受一个 GIL 文件路径。它们仅写临时副本。[验证WPF画布.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.15.0/TCP平台/MCP/验证WPF画布.py) 还需给出目标图和节点编号，使用 --help 查看用法。
+[验证文件夹与备份.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.16.0-beta.1/TCP平台/MCP/验证文件夹与备份.py)、[验证信号编辑.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.16.0-beta.1/TCP平台/MCP/验证信号编辑.py) 和 [验证复合节点.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.16.0-beta.1/TCP平台/MCP/验证复合节点.py) 接受一个 GIL 文件路径。它们仅写临时副本。[验证WPF画布.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.16.0-beta.1/TCP平台/MCP/验证WPF画布.py) 还需给出目标图和节点编号，使用 --help 查看用法。
 
 ### 1.11.0 的回归范围
 
-[源码测试目录](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/tree/v1.15.0/测试) 中的 GraphRegistry 使用本机 WPF 程序集核对图族。test_graph_families.py、verify_graph_diagnostics.py、verify_native_pins.py 和 验证实时画布.py 分别覆盖协议收发、目录异常与多宿主、类型化常量、WPF 实际画布与重启回读。
+[源码测试目录](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/tree/v1.16.0-beta.1/测试) 中的 GraphRegistry 使用本机 WPF 程序集核对图族。test_graph_families.py、verify_graph_diagnostics.py、verify_native_pins.py 和 验证实时画布.py 分别覆盖协议收发、目录异常与多宿主、类型化常量、WPF 实际画布与重启回读。
 
 | 验收脚本 | 核验内容 |
 | --- | --- |

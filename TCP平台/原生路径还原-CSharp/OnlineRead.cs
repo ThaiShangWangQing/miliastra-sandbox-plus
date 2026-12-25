@@ -18,7 +18,10 @@ internal static class OnlineRead
             var request = JsonNode.Parse(Console.OpenStandardInput())?.AsObject()
                 ?? throw new ArgumentException("缺少查询参数。");
             if (args is [_,var path] && Path.IsPathFullyQualified(path))
-                reply = Query(Path.GetFullPath(path), request);
+                reply = Query(Path.GetFullPath(path), request, args[0]=="--online-backup");
+            else if (args is [_] && request["action"]?.ToString()=="graph.project" &&
+                request.All(p=>p.Key is "action" or "session" or "nativeGraphBase64" or "changes"))
+                reply = new {status="ok",session=McpControl.Text(request,"session"),data=Project([],request)};
             else if (args is [_] && request["action"]?.ToString()=="pin.list" && request["view"]?.ToString()=="live"
                 && request["nativeGraphBase64"]!=null && request["expectedRevision"]==null &&
                 request.All(p=>p.Key is "action" or "session" or "family" or "id" or "nodeId" or "view" or "nativeGraphBase64"))
@@ -74,12 +77,25 @@ internal static class OnlineRead
         return bytes;
     }
 
-    private static object Query(string path, JsonObject req)
+    private static object Project(byte[] root, JsonObject req)
+    {
+        var before=Convert.FromBase64String(McpControl.Text(req,"nativeGraphBase64"));
+        var changes=req["changes"]?.AsArray()??throw new ArgumentException("缺少编辑操作");
+        var results=new JsonArray();
+        var after=LevelEdits.ProjectCanvas(root,before,changes,results);
+        return new { nativeGraphBase64=after,results };
+    }
+
+    private static object Query(string path, JsonObject req, bool backup)
     {
         string action = McpControl.Text(req, "action");
+        if (backup != (action=="backup.create"))
+            return Error("UNSUPPORTED_OPERATION","只读请求不能创建备份");
         string[]? parameters = action switch
         {
             "info" => ["withLoadLimits"],
+            "graph.project" => ["nativeGraphBase64","changes"],
+            "backup.create" => ["label"],
             "pin.list" => ["family", "id", "nodeId", "view", "nativeGraphBase64"],
             "backup.get" or "prefabPreview" or "script.package" => ["id"],
             "snapshot" or "graph.inventory" or "validation.run" or "backup.list" or "logSettings" or "catalog" => [],
@@ -115,11 +131,18 @@ internal static class OnlineRead
         object data;
         switch (action)
         {
+            case "backup.create":
+                if (req["expectedRevision"]==null) throw new ArgumentException("在线备份需要已保存关卡的修订号");
+                data=new McpBackups(path).Create(revision,req["label"]?.GetValue<string>()??"在线 MCP");
+                break;
+            case "graph.project":
+                data=Project(root,req);
+                break;
             case "info":
                 var info = new JsonObject {
                     ["instance"]=session, ["levelPath"]=path, ["accountDirectory"]=account.FullName,
                     ["levelId"]=levelId, ["saveId"]=levelId, ["uid"]=uid, ["readOnly"]=true,
-                    ["pinProtocol"]=2, ["graphInventory"]=true, ["backend"]="r3.24"
+                    ["pinProtocol"]=2, ["graphInventory"]=true, ["backend"]="r3.25"
                 };
                 if (req["withLoadLimits"]?.GetValue<bool>() == true)
                     info["loadLimits"] = JsonSerializer.SerializeToNode(LoadLimits.Read(gil).Describe());

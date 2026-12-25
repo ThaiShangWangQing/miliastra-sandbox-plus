@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <Version>1.15.0</Version>
+    <Version>1.16.0</Version>
     <UseAppHost>false</UseAppHost>
     <RollForward>Major</RollForward>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -16,6 +16,7 @@
     <Compile Remove="HookRouter\**" />
     <Compile Include="../原生路径还原-CSharp/EditorCompatibility.cs" Link="EditorCompatibility.cs" />
     <Compile Include="../原生路径还原-CSharp/ValidationRow.cs" Link="ValidationRow.cs" />
+    <Compile Include="../原生路径还原-CSharp/GraphFamilies.cs" Link="GraphFamilies.cs" />
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
     <Resource Include="Icons/Arrange.png" />
     <None Update="editor-profile.json" CopyToOutputDirectory="PreserveNewest" />

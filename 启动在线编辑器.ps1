@@ -33,10 +33,10 @@ $install=Find-BeyondCNInstallation
 $gameExe=Join-Path $install 'YuanShen.exe'
 $official=Join-Path $install 'BeyondAssets\BeyondAssistEditor\BeyondEditor.exe'
 $copy=Join-Path $bundle '编辑器\BeyondEditor.exe'
-$canvasDir=Join-Path $bundle 'TCP平台\WpfCanvas\bin\r1.15.0'
+$canvasDir=Join-Path $bundle 'TCP平台\WpfCanvas\bin\r1.16.0'
 $runtime=Resolve-BeyondDotnet
 $helper=Resolve-BeyondPython
-$validator=Join-Path $bundle 'TCP平台\原生路径还原-CSharp\bin\r3.24\NativeSession.dll'
+$validator=Join-Path $bundle 'TCP平台\原生路径还原-CSharp\bin\r3.25\NativeSession.dll'
 foreach($path in @($official,$validator,(Join-Path $canvasDir 'OfflineCanvas.dll'),(Join-Path $canvasDir 'MiliastraGameRouter73.dll'),(Join-Path $canvasDir 'MiliastraGameCanvas73.dll'),(Join-Path $canvasDir 'editor-profile.json'))){
     if (!(Test-Path -LiteralPath $path -PathType Leaf)){throw "缺少 $path，请先完成项目部署。"}
 }

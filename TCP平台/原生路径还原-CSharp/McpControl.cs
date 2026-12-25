@@ -100,7 +100,7 @@ internal sealed partial class McpControl(LevelEdits level,string levelPath,int p
             var gil = req["withLoadLimits"]?.GetValue<bool>() == true ? ContentValidation.ReadFile(levelPath) : null;
             var info = Ok(new{instance,levelPath,accountDirectory=level.AccountDirectory,port,pid=Environment.ProcessId,
                 connections=Peers.Count,wpfRegistered=EditorLifetime.ConnectedEditor!=null,canvasProtocol=3,
-                pinProtocol=2,graphInventory=true,collaborationProtocol=1,lastConflict,backend="r3.24"},
+                pinProtocol=2,graphInventory=true,collaborationProtocol=1,lastConflict,backend="r3.25"},
                 instance,gil == null ? CurrentRevision() : ContentValidation.Digest(gil));
             if (level.RecoveryError != null) info["data"]!["recoveryError"] = level.RecoveryError;
             if (gil != null)

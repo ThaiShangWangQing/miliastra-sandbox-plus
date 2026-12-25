@@ -80,6 +80,19 @@ internal static class CanvasSelection
                                     levelId=current?.Level.ToString(), uid=current?.Uid.ToString(),
                                     savedLevelAvailable=current?.FileName!=null, savedLevelPath=current?.FileName,
                                     version=EditorProfile.Get("testedVersion") };
+                            if (request.Action == "canvas.project")
+                                return await OnlineCanvasEdits.Apply(request.Arguments,timeout.Token);
+                            if (OnlineScripts.Handles(request.Action))
+                                return await OnlineScripts.Invoke(request.Action,request.Arguments,timeout.Token);
+                            if (request.Action=="asset.import.open")
+                                return await OnlineImport.Invoke(request.Arguments,timeout.Token);
+                            if (OnlineDirectory.Handles(request.Action) || OnlineDefinitions.Handles(request.Action))
+                            {
+                                OnlineCanvasEdits.RequireEditable();
+                                return OnlineDirectory.Handles(request.Action)
+                                    ? await OnlineDirectory.Invoke(request.Action,request.Arguments,timeout.Token)
+                                    : await OnlineDefinitions.Invoke(request.Action,request.Arguments,timeout.Token);
+                            }
                             if (request.Action is "graph.list" or "graph.read" or "folder.list" or "graph.comment.read"
                                 or "ui.window" or "ui.selection" or "ui.windows")
                                 return await OnlineQueries.Query(request.Action, request.Arguments, timeout.Token);

@@ -93,7 +93,7 @@ internal static class EditorCommands
                 ReferenceEquals(canvas.GetType().GetField(EditorProfile.Get("compoundGraphField"), Instance)?.GetValue(canvas), graph));
     }
 
-    private static async Task<object> Save(object response, object canvas, object graph, uint family, uint id,
+    internal static async Task<object> Save(object response, object canvas, object graph, uint family, uint id,
         bool compound, CancellationToken token)
     {
         var info = JsonSerializer.SerializeToNode(response)!.AsObject();

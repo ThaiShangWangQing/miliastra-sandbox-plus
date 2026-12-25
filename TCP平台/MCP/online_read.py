@@ -25,6 +25,7 @@ BIND = {"pid":{"type":"integer","minimum":1,"maximum":4294967295},
 REV = {"type":"string","pattern":"^[a-fA-F0-9]{64}$"}
 VIEW = {"enum":["auto","saved","live"]}
 LIVE = {"get","ui.canvas.get","ui.window","ui.windows","ui.selection","graph.current","graph.introspect","validation.get",
+        "script.list","script.get","debug.watch.live",
         "graph.capture","graph.comment.list","graph.list","graph.read","session.check"}
 SAVED = {"asset.catalog","catalog.read","resource.list","resource.get","resource.references",
          "signal.list","signal.get","signal.references","compound.list","compound.get","compound.references",
@@ -39,6 +40,9 @@ ALIASES = dict(online_resources="resource.list",online_resource_get="resource.ge
                online_attach="session.check")
 KNOWLEDGE = ("knowledge_sources","knowledge_search","knowledge_read","knowledge_update")
 TEXT = {"get":"读取可见画布及选区","session.check":"确认进程、在线账号和关卡仍匹配",
+        "script.list":"分页读取在线 WPF 脚本列表、目录和路径。",
+        "script.get":"读取当前 WPF 中指定脚本的名称、目录和路径。",
+        "debug.watch.live":"查询已打开日志面板的实时监听设置及修订号。",
         "ui.window":"列出 WPF 窗口的标题、显示和活动状态",
         "ui.selection":"读取可见画布的节点选区、焦点和当前节点图目录树的可见行及临时标识。",
         "ui.windows":"读取窗口与画布选区","graph.list":"按图族、名称或 ID 分页读取 WPF 已登记的普通图",
@@ -58,6 +62,8 @@ def description(op):
     return TEXT.get(op) or entry.get("description") or TOOLS.get(entry.get("tool"),{}).get("description") or op
 
 def arguments(op):
+    if op=="script.get":return schema({"id":ID},["id"])
+    if op=="script.list":return schema({"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":500}})
     if op=="graph.list":
         return schema(dict(family=ID,keyword={"type":"string"},offset={"type":"integer","minimum":0},
                            limit={"type":"integer","minimum":1,"maximum":500}))
@@ -145,12 +151,12 @@ class Query:
         self.source="saved"
         return result
     def run_reader(self,request,path=None):
-        exe=HOST/"bin/r3.24/NativeSession.exe"
+        exe=HOST/"bin/r3.25/NativeSession.exe"
         runtime=HERE.parents[1]/"运行环境/dotnet"
         env=dict(os.environ)
         env.pop("BEYOND_WPF_CONTEXT_73",None)
         if runtime.is_dir():env.update(DOTNET_ROOT_X64=str(runtime),DOTNET_ROOT=str(runtime))
-        command=[str(exe),"--online-read"]
+        command=[str(exe),"--online-backup" if request.get("action")=="backup.create" else "--online-read"]
         if path:command.append(path)
         p=subprocess.run(command,input=json.dumps(request,allow_nan=False).encode(),
             capture_output=True,env=env,creationflags=subprocess.CREATE_NO_WINDOW,timeout=90)

@@ -5,7 +5,42 @@ using System.Text.Json.Nodes;
 
 internal sealed partial class LevelEdits
 {
-    internal byte[] ApplyMcpChanges(byte[] root,JsonArray changes,JsonArray results)
+    internal byte[] ApplyMcpChanges(byte[] root,JsonArray changes,JsonArray results) =>
+        Transform(root, changes, results, this);
+
+    // The online adapter can only supply a live graph and a list of graph edits.
+    // It has no file owner, commit path or backup manager.
+    internal static byte[] ProjectCanvas(byte[] source, byte[] graph, JsonArray changes, JsonArray results)
+    {
+        var header=Wire.One(graph,1);
+        var key=Key(Wire.Blob(1,graph));
+        if(!GraphFamilies.IsKnown(key.Family) || key.Id==0 || Wire.Num(header,3)!=21001 ||
+            changes.Count is <1 or >256)throw new InvalidDataException("仅允许同一普通图上的 1 到 256 项编辑");
+        foreach(var row in changes)
+        {
+            string op=McpControl.Text(row!,"operation");
+            if(op is not ("node.move" or "node.add" or "node.instantiate" or "node.replace" or "node.remove"
+                or "pin.add" or "pin.set" or "pin.reset" or "edge.connect" or "edge.disconnect" or "edge.link" or "edge.unlink"
+                or "variable.add" or "variable.replace" or "variable.remove" or "graph.properties.set" or "graph.replace" or "signal.place"))
+                throw new InvalidDataException("不支持的画布编辑 "+op);
+            var args=row!["arguments"]!.AsObject();
+            if (McpControl.Text(args,"family")!=key.Family.ToString() || McpControl.Text(args,"id")!=key.Id.ToString() ||
+                args["nodeId"] is {} node && (!uint.TryParse(node.ToString(),out var id) || id==0))
+                throw new InvalidDataException("图或节点编号不匹配");
+        }
+        using var section=new MemoryStream();
+        Proto.Blob(section,1,Wire.Blob(1,graph));
+        // Only the definition and signal tables may come from the matched GIL.
+        foreach(var table in Proto.Records(source,10))
+        foreach(int field in new[]{2,5})
+        foreach(var record in Proto.Records(table,field))Proto.Blob(section,field,record);
+        var root=Transform(Wire.Blob(10,section.ToArray()),changes,results,null);
+        var updated=Wire.One(Wire.One(Wire.One(root,10),1),1);
+        if(!Wire.One(updated,1).AsSpan().SequenceEqual(header))throw new InvalidDataException("图标识不能变更");
+        return updated;
+    }
+
+    private static byte[] Transform(byte[] root,JsonArray changes,JsonArray results,LevelEdits? fileOwner)
     {
         var bindings=new Dictionary<string,JsonObject>(StringComparer.Ordinal);
         var touchedGraphs=new HashSet<(ulong Family,ulong Id)>();
@@ -137,7 +172,7 @@ internal sealed partial class LevelEdits
                     var current=Proto.Records(Wire.One(root,50),1).Single(r=>Wire.Num(r,1)==Id("id"));
                     if(Proto.Records(current,3).Any(p=>p.Length>0)) throw new InvalidDataException("Linked script: edit the linked source or detach its path first");
                     var updated=Wire.Edit(current,5,_=>null,Str("source"));
-                    root=SaveScripts(root,Wire.Blob(1,Wire.Blob(1,updated)),1,false);break;
+                    root=(fileOwner??throw new InvalidOperationException("需要离线宿主")).SaveScripts(root,Wire.Blob(1,Wire.Blob(1,updated)),1,false);break;
                 case "script.delete":root=DeleteResource(root,0,Id("id"),(69,7900));break;
                 case "resource.replace":
                     var (table,slot,idField)=(Id("kind"),Id("subtype")) switch {

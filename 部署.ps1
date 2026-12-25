@@ -25,8 +25,8 @@ $ROOT = $PSScriptRoot
 $EDITOR_DIR = Join-Path $ROOT '编辑器'
 $HOST_DIR = Join-Path $ROOT 'TCP平台\原生路径还原-CSharp'
 $CANVAS_DIR = Join-Path $ROOT 'TCP平台\WpfCanvas'
-$CANVAS_OUT = Join-Path $CANVAS_DIR 'bin\r1.15.0'
-$HOST_OUT = Join-Path $HOST_DIR 'bin\r3.24'
+$CANVAS_OUT = Join-Path $CANVAS_DIR 'bin\r1.16.0'
+$HOST_OUT = Join-Path $HOST_DIR 'bin\r3.25'
 $MANIFEST_FILE = Join-Path $ROOT '文件清单.json'
 $CATALOG_FILES = @('BaseCatalog.pb', 'OfficialObjects.pb', 'EntityCatalog.tsv')
 $EDITOR_PREFIX = 'BeyondAssets/BeyondAssistEditor/'
@@ -302,7 +302,7 @@ function New-FileManifest([string]$Label) {
         if (Test-Path -LiteralPath $MANIFEST_FILE) {
             try { $Label = (Get-Content -LiteralPath $MANIFEST_FILE -Raw -Encoding UTF8 | ConvertFrom-Json).version } catch { $Label = $null }
         }
-        if (!$Label) { $Label = '1.15.0' }
+        if (!$Label) { $Label = '1.16.0-beta.1' }
     }
     $payload = [ordered]@{ version = $Label; sha256 = $entries }
     # 与项目内其他生成脚本一致：UTF-8 不带 BOM，verify_files.py / update_editor.py 直接按 utf8 读取。

@@ -33,8 +33,8 @@ $ErrorActionPreference = 'Stop'
 $root = $env:TEST_BUNDLE
 $tmp = $env:TEST_DIR
 . (Join-Path $root 'TCP平台\在线会话.ps1')
-$canvas = Join-Path $root 'TCP平台\WpfCanvas\bin\r1.15.0'
-$hostExe = Join-Path $root 'TCP平台\原生路径还原-CSharp\bin\r3.24\NativeSession.exe'
+$canvas = Join-Path $root 'TCP平台\WpfCanvas\bin\r1.16.0'
+$hostExe = Join-Path $root 'TCP平台\原生路径还原-CSharp\bin\r3.25\NativeSession.exe'
 $editor = Join-Path $tmp '编辑器\BeyondEditor.exe'
 $profile = Get-Content -LiteralPath (Join-Path $canvas 'editor-profile.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $env:DOTNET_ROOT_X64 = $env:DOTNET_ROOT = Join-Path $root '运行环境\dotnet'

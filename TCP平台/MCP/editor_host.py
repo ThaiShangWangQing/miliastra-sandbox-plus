@@ -229,7 +229,7 @@ def launch_owned(args):
         if p.returncode:
             raise Failure("LAUNCH_FAILED", diagnostic.strip())
     else:
-        exe = HOST/"bin/r3.24/NativeSession.exe"
+        exe = HOST/"bin/r3.25/NativeSession.exe"
         runtime=PROJECT.parent/"运行环境/dotnet"
         environment=dict(os.environ)
         if runtime.is_dir(): environment.update(DOTNET_ROOT=str(runtime), DOTNET_ROOT_X64=str(runtime),BEYOND_MCP_DATA=str(PROJECT.parent/"数据"),

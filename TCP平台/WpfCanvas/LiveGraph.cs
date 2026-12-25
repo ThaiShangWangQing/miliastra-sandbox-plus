@@ -13,7 +13,7 @@ internal static class LiveGraph
 {
     internal readonly record struct GraphKey(string Family, string Id, string Kind);
     internal readonly record struct Document(string Family, string Id, bool Compound, GraphKey Working);
-    private sealed record Target(object Canvas, Document Document, string Token, bool Focused, bool Active);
+    internal sealed record Target(object Canvas, Document Document, string Token, bool Focused, bool Active);
 
     private static object? FieldOf(object owner, string binding) =>
         owner.GetType().GetField(EditorProfile.Get(binding), Instance)?.GetValue(owner);
@@ -43,7 +43,7 @@ internal static class LiveGraph
         return new(key.Family, key.Id, true, working);
     }
 
-    private static Target Current(JsonElement args)
+    internal static Target Current(JsonElement args)
     {
         string? token = Text(args,"canvas"), family = Text(args,"family"), id = Text(args,"id");
         bool? compound = args.TryGetProperty("compound",out var flag) ? flag.GetBoolean() : null;
