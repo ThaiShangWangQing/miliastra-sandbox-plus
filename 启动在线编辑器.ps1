@@ -15,8 +15,9 @@ function Find-BeyondCNInstallation {
         return (Get-Item -LiteralPath $GameRoot).FullName
     }
     $paths=@()
-    $active=Get-Process -Name YuanShen -ErrorAction SilentlyContinue
-    if ($active -and $active.Path) {$paths+=Split-Path -Parent $active.Path}
+    foreach ($active in @(Get-Process -Name YuanShen -ErrorAction SilentlyContinue)) {
+        if ($active.Path) { $paths += Split-Path -Parent $active.Path }
+    }
     $key='HKCU:\Software\miHoYo\HYP\hk4e_cn'
     if(Test-Path -LiteralPath $key){$paths+=(Get-ItemProperty -LiteralPath $key).GameInstallPath}
     foreach ($drive in (Get-PSDrive -PSProvider FileSystem)){
@@ -32,10 +33,10 @@ $install=Find-BeyondCNInstallation
 $gameExe=Join-Path $install 'YuanShen.exe'
 $official=Join-Path $install 'BeyondAssets\BeyondAssistEditor\BeyondEditor.exe'
 $copy=Join-Path $bundle '编辑器\BeyondEditor.exe'
-$canvasDir=Join-Path $bundle 'TCP平台\WpfCanvas\bin\r1.14.0'
+$canvasDir=Join-Path $bundle 'TCP平台\WpfCanvas\bin\r1.15.0'
 $runtime=Resolve-BeyondDotnet
 $helper=Resolve-BeyondPython
-$validator=Join-Path $bundle 'TCP平台\原生路径还原-CSharp\bin\r3.23\NativeSession.dll'
+$validator=Join-Path $bundle 'TCP平台\原生路径还原-CSharp\bin\r3.24\NativeSession.dll'
 foreach($path in @($official,$validator,(Join-Path $canvasDir 'OfflineCanvas.dll'),(Join-Path $canvasDir 'MiliastraGameRouter73.dll'),(Join-Path $canvasDir 'MiliastraGameCanvas73.dll'),(Join-Path $canvasDir 'editor-profile.json'))){
     if (!(Test-Path -LiteralPath $path -PathType Leaf)){throw "缺少 $path，请先完成项目部署。"}
 }
@@ -49,7 +50,8 @@ foreach($component in @('MiliastraGameRouter73','MiliastraGameCanvas73','Offline
 $profile=Get-Content -LiteralPath (Join-Path $canvasDir 'editor-profile.json') -Encoding utf8 -Raw|ConvertFrom-Json
 $version=Get-Content -LiteralPath (Join-Path $install 'config.ini') -Encoding utf8 |Where-Object {$_ -match '^\s*wpf_version\s*='}|Select-Object -First 1
 if (!$version -or ('CN '+($version -split '=',2)[1].Trim()) -ne $profile.testedVersion){throw "千星沙箱版本不匹配。当前扩展适配 $($profile.testedVersion)，本机 $version。"}
-$games=@(Get-Process -Name YuanShen -ErrorAction SilentlyContinue)
+# The system can retain a process entry after its last thread has exited.
+$games=@(Get-Process -Name YuanShen -ErrorAction SilentlyContinue | Where-Object { $_.Threads.Count -gt 0 -or $_.HandleCount -gt 0 -or $_.MainWindowHandle -ne 0 })
 if ($Mode -eq 'Auto') {if($games.Count){$Mode='Connect'}else{$Mode='Game'}}
 $target=if($Mode -eq 'Connect'){$copy}else{$official}
 if (!(Test-Path -LiteralPath $target -PathType Leaf)){throw '连接现有游戏需要先部署项目中的 WPF 副本。'}
@@ -81,7 +83,16 @@ if($Mode -eq 'Game'){
     $child.Dispose()
     return
 }
-if ($games.Count -ne 1 -or $games[0].Path -ne $gameExe){throw '需要一个可识别的匹配国服游戏进程。请在与游戏相同的权限下运行。'}
+if ($games.Count -gt 1) {
+    # Match the local editor service to its owner. Never choose by process order.
+    $registered = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\miHoYo\BeyondAssistEditor' -Name port_h2088097884 -ErrorAction SilentlyContinue
+    $owners = @()
+    if ($registered -gt 0 -and $registered -le 65535) {
+        $owners = @(Get-NetTCPConnection -LocalPort $registered -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess)
+    }
+    $games = @($games | Where-Object { $_.Path -eq $gameExe -and $_.Id -in $owners })
+}
+if ($games.Count -ne 1 -or $games[0].Path -ne $gameExe){throw '未确认唯一的匹配游戏进程。请核对权限及关卡的节点图连接。'}
 $gameProcess=$games[0]
 $port=Get-BeyondPublishedPort -Owner $gameProcess.Id
 if(!$Uid){

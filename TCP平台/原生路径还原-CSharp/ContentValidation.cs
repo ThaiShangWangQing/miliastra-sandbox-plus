@@ -9,7 +9,7 @@ internal static class ContentValidation
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    internal static async Task<int> Command(string path, int? port = null, int? hostPid = null)
+    internal static async Task<int> Command(string path, int? port = null, int? hostPid = null, bool onlineRead = false)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
         try
@@ -19,6 +19,11 @@ internal static class ContentValidation
             path = Path.GetFullPath(path);
             var bytes = ReadFile(path);
             string revision = Digest(bytes);
+            if (onlineRead)
+            {
+                Console.WriteLine(JsonSerializer.Serialize(Scan(path,bytes,revision,null,onlineRead:true),Json));
+                return 0;
+            }
             if (!hostPid.HasValue && int.TryParse(Environment.GetEnvironmentVariable("BEYOND_OFFLINE_HOST_PID"), out int pid))
                 hostPid = pid;
             if (!port.HasValue && int.TryParse(Environment.GetEnvironmentVariable("BEYOND_OFFLINE_HOST_PORT"), out int listener))
@@ -63,7 +68,7 @@ internal static class ContentValidation
 
     internal static string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
-    internal static ValidationReport Scan(string path, byte[] bytes, string revision, int? hostPid)
+    internal static ValidationReport Scan(string path, byte[] bytes, string revision, int? hostPid, bool onlineRead = false)
     {
         var root = Snapshot.ReadRoot(bytes);
         ulong id = 0;
@@ -81,9 +86,12 @@ internal static class ContentValidation
         results.Add(new("playtest", "unavailable", "RenderOutOfRange", "试玩准备时的动态对象数量",
             "7.3 本体在保存前检查动态对象计数，达到 180000 时停止试玩准备。性能报告中的采样窗口无法替代这次运行时计数。"));
         results.Add(new("playtest", "info", "SinglePlayer", "普通试玩的房间状态",
-            "本体在保存前检查房间状态，多人试玩中会阻止单人试玩。本次检查只读取离线关卡，没有建立试玩房间。"));
+            "本体在保存前检查房间状态，多人试玩中会阻止单人试玩。本次检查只读取已保存关卡，没有建立试玩房间。"));
         Collect("risk", RiskContentValidation.Run);
-        results.Add(SaveSessionReceipt.Check(path, revision, hostPid));
+        // The offline replacement probe opens the file with DELETE access. Never request that from the game.
+        results.Add(onlineRead
+            ? new("playtest", "unavailable", "6103", "关卡保存结果", "在线只读检查没有请求保存或检查替换权限，无法确认游戏的保存结果。")
+            : SaveSessionReceipt.Check(path, revision, hostPid));
         var stem = Path.GetFileNameWithoutExtension(path);
         string? saveId = uint.TryParse(stem, out _) ? stem : null;
         return new ValidationReport(id.ToString(), saveId, string.IsNullOrWhiteSpace(name) ? id.ToString() : name,

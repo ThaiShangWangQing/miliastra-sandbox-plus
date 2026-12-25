@@ -105,6 +105,10 @@ internal static class ContentValidation
         .FirstOrDefault(w => GraphPicture.Children<Menu>(w).Any(IsHeader))
         ?? throw new InvalidOperationException("尚未找到编辑器的顶部菜单");
 
+    internal static ContentValidationPane ExistingPane(Window window) =>
+        Panes.TryGetValue(window,out var pane) && pane.IsVisible ? pane :
+            throw new InvalidOperationException("请先打开内容校验");
+
     internal static ContentValidationPane Pane(Window window)
     {
         if (!Panes.TryGetValue(window, out var pane))
@@ -150,6 +154,7 @@ internal sealed class ContentValidationPane : Grid
     private long generation;
     private Task? currentCheck;
     private bool hasResults;
+    private string? resultSession;
 
     private sealed record Receipt(string Source, Guid RequestId, int ProcessId, DateTimeOffset CheckedAt);
     private sealed record Report(JsonElement LevelId, string? LevelName, JsonElement Revision, List<ValidationRow> Results,
@@ -263,6 +268,8 @@ internal sealed class ContentValidationPane : Grid
         if (currentCheck == null || !IsVisible) throw new InvalidOperationException("请先打开内容校验");
         var requested = currentCheck;
         await requested.WaitAsync(token);
+        if (OnlineSession.Enabled && (resultSession==null || OnlineSession.Read()?.Token!=resultSession))
+            throw new InvalidOperationException("当前校验结果属于其他会话，请先在编辑器中刷新内容校验。");
         if (!hasResults || currentCheck != requested || !IsVisible)
             throw new InvalidOperationException("当前校验结果不可用。" + summary.Text);
         var items = rows.Where(row => string.IsNullOrEmpty(filter) || row.Category == filter).ToList();
@@ -301,6 +308,7 @@ internal sealed class ContentValidationPane : Grid
         try
         {
             var online=OnlineSession.Read();
+            resultSession=online?.Token;
             if(OnlineSession.Enabled && online==null)
                 throw new InvalidOperationException("游戏尚未同步关卡，请等待资源树加载完成。");
             if(online!=null) {
@@ -416,7 +424,7 @@ internal sealed class ContentValidationPane : Grid
             // This dotnet child must not inherit the parent WPF startup hook.
             start.Environment.Remove("DOTNET_STARTUP_HOOKS");
             start.ArgumentList.Add(validator);
-            start.ArgumentList.Add("--validate-content");
+            start.ArgumentList.Add(OnlineSession.Enabled ? "--validate-saved-readonly" : "--validate-content");
             start.ArgumentList.Add(file);
             token.ThrowIfCancellationRequested();
             using var process = Process.Start(start) ?? throw new IOException("无法启动关卡校验器");

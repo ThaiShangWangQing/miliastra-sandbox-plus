@@ -66,21 +66,34 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\运行环境\Python\p
 $LevelFile = (Get-Item -LiteralPath $LevelFile).FullName
 $Editor = (Get-Item -LiteralPath $Editor).FullName
 Assert-BeyondPreloadAssets -EditorDir (Split-Path -Parent $Editor) -Profile (Get-BeyondEditorProfile)
-$serviceExe = (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'bin\r3.23\NativeSession.exe')).FullName
+$serviceExe = (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'bin\r3.24\NativeSession.exe')).FullName
 $match = [regex]::Match($LevelFile,'\\([0-9]+)\\Beyond_Local_Save_Level\\',[Text.RegularExpressions.RegexOptions]::IgnoreCase)
 if ($Uid -and $match.Success -and $Uid -ne $match.Groups[1].Value){throw '指定 UID 与存档所在账号不一致'}
 if (!$Uid) {
     if ($match.Success) { $Uid = $match.Groups[1].Value } else { $Uid='1' }
 }
 if ($Uid -notmatch '^[0-9]+$') { throw 'Uid 必须是数字。' }
+# A headless MCP host listens on an ephemeral port. Find that host first
+# instead of creating a second writer on the launcher's default port.
+$literalFile = [Regex]::Escape($LevelFile)
+$fileArgument = '(?:^|\s)(?:"' + $literalFile + '"|' + $literalFile + ')(?=\s|$)'
+$sameLevel = @(Get-CimInstance Win32_Process -Filter "Name='NativeSession.exe'" |
+    Where-Object { $_.CommandLine -and $_.CommandLine -match $fileArgument })
+if ($sameLevel.Count -gt 1) { throw '同一关卡已有多个本地宿主，请核对 editor_sessions 后保留一个写入会话。' }
+if ($sameLevel.Count -eq 1) {
+    if ($sameLevel[0].ExecutablePath -ne $serviceExe) { throw '其他版本或目录的宿主已打开此关卡，请先保存并关闭旧实例。' }
+    $ports = @(Get-NetTCPConnection -OwningProcess $sameLevel[0].ProcessId -LocalAddress 127.0.0.1 -State Listen -ErrorAction SilentlyContinue)
+    if ($ports.Count -ne 1) { throw '已有同关卡宿主，暂时无法确认监听端口。请稍后重试。' }
+    if ($PSBoundParameters.ContainsKey('Port') -and $Port -ne $ports[0].LocalPort) {
+        throw "此关卡已有宿主，请使用其端口 $($ports[0].LocalPort)。"
+    }
+    $Port = $ports[0].LocalPort
+    Write-Output "复用同一关卡的 TCP 宿主 PID $($sameLevel[0].ProcessId)，端口 $Port。"
+}
 $listener = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
 $service = $null
 if ($listener) {
     $existing = Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)"
-    # Python only quotes arguments containing spaces. Match one complete GIL
-    # argument for both an existing headless MCP host and a WPF-launched host.
-    $literalFile = [Regex]::Escape($LevelFile)
-    $fileArgument = '(?:^|\s)(?:"' + $literalFile + '"|' + $literalFile + ')(?=\s|$)'
     if ($existing.ExecutablePath -ne $serviceExe -or !$existing.CommandLine -or $existing.CommandLine -notmatch $fileArgument) {
         throw "端口 $Port 已被其他服务或关卡占用。"
     }
@@ -164,7 +177,7 @@ try {
     # A previous test server may have published a different port.
     $key='HKCU:\Software\miHoYo\BeyondAssistEditor'
     New-ItemProperty -LiteralPath $key -Name 'port_h2088097884' -Value $Port -PropertyType DWord -Force | Out-Null
-    $canvas = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..\WpfCanvas\bin\r1.14.0\OfflineCanvas.dll')).FullName
+    $canvas = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..\WpfCanvas\bin\r1.15.0\OfflineCanvas.dll')).FullName
     $start=[Diagnostics.ProcessStartInfo]::new()
     $start.FileName=$Editor
     $start.WorkingDirectory=Split-Path -Parent $Editor

@@ -160,7 +160,8 @@ internal static class EditorCommands
         {
             int offset = args.TryGetProperty("offset", out var start) ? start.GetInt32() : 0;
             int limit = args.TryGetProperty("limit", out var count) ? count.GetInt32() : 100;
-            return await ContentValidation.Pane(window).ResultsAsync(action != "validation.get",
+            var pane=action=="validation.get" ? ContentValidation.ExistingPane(window) : ContentValidation.Pane(window);
+            return await pane.ResultsAsync(action != "validation.get",
                 Text(args, "category"), offset, limit, token);
         }
         if (action == "ui.open" && resource != null)
@@ -202,6 +203,14 @@ internal static class EditorCommands
                 sha256 = Convert.ToHexString(await SHA256.HashDataAsync(image, token)).ToLowerInvariant() };
         }
         var save = args.TryGetProperty("save", out var flag) && flag.GetBoolean();
+        if (Text(args,"expectedCanvasSha256") is {} hash)
+        {
+            var working=EditorProfile.Graph(canvas)!;
+            var definition=canvas.GetType().GetField(EditorProfile.Get("compoundGraphField"),Instance)?.GetValue(canvas);
+            var actual=Convert.ToHexString(SHA256.HashData(GraphExport.Serialize(working,definition)));
+            if (!actual.Equals(hash,StringComparison.OrdinalIgnoreCase))
+                throw CollaborationNotice.Conflict($"画布 {family}/{id} 在读取后发生了变化。请重新查看画布后再操作。");
+        }
         if (action == "graph.save") return await Save(result, canvas, graph, family, id, compound, token);
         if (action.StartsWith("graph.comment.", StringComparison.Ordinal))
         {
@@ -213,6 +222,19 @@ internal static class EditorCommands
         int before = Index(history);
         switch (action)
         {
+            case "node.move" when OnlineSession.Enabled:
+            {
+                var nodeId=Id(Text(args,"nodeId"));
+                if(!nodes.TryGetValue(nodeId,out var node))
+                    throw CollaborationNotice.Conflict($"图 {family}/{id} 中已找不到节点 {nodeId}。");
+                if(args.TryGetProperty("expectedPosition",out var old) &&
+                    (old.GetProperty("x").GetSingle()!=(float)Convert.ToDouble(Property(node,"xPos")) ||
+                     old.GetProperty("y").GetSingle()!=(float)Convert.ToDouble(Property(node,"yPos"))))
+                    throw CollaborationNotice.Conflict($"图 {family}/{id} 的节点 {nodeId} 已移动，保留当前坐标。");
+                var point=args.GetProperty("position");
+                CanvasMoves.Move(canvas,[(nodeId,point.GetProperty("x").GetSingle(),point.GetProperty("y").GetSingle())]);
+                break;
+            }
             case "graph.undo":
             case "graph.redo":
                 Call(canvas, action == "graph.undo" ? "Undo" : "Redo");

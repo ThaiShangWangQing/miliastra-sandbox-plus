@@ -50,7 +50,7 @@ def register(ops, output):
         spec["dependentRequired"] = {"family":["id"],"id":["family"],"compound":["family","id"]}
     ops["graph.capture"]["writesWhen"] = "destination"
     add("pin.list", "列出实际引脚和定义。items.index/slotIndex 为画布槽位。declaredIndex 为定义编号。canSetValue 与 valueHint 说明常量支持情况。",
-        dict(GRAPH,nodeId=ID), ["family","id","nodeId"],binding="GIL 10.1 / node.f4")
+        dict(GRAPH,nodeId=ID,view={"enum":["auto","live","saved"]}), ["family","id","nodeId"],binding="GIL 10.1 / node.f4")
     add("pin.add", "补建声明的引脚。kind 为 1 逻辑入、2 逻辑出、3 数据入、4 数据出。index 由定义决定，可能从 1 起或不连续，请查 pin.list。",
         dict(GRAPH,nodeId=ID,kind={"enum":[1,2,3,4]},index={"type":"integer","minimum":0,"maximum":4294967295}),
         ["family","id","nodeId","kind","index"],write=True,transactional=True,binding="GIL 10.1 / node.f4")
@@ -142,13 +142,15 @@ def register(ops, output):
     add("graph.comment.list", "读取自由注释和节点注释、富文本片段及尺寸。", GRAPH, GRAPH)
     add("graph.comment.create", "在指定节点或画布坐标新增注释。通过 text 或 runs 设置内容。",
         dict(edit, nodeId=ID, x={"type":"number"}, y={"type":"number"}), GRAPH, write=True)
-    add("graph.comment.update", "按 commentId 修改文字、富文本或尺寸。", dict(edit,commentId=NAME),
+    add("graph.comment.update", "按 commentId 修改文字、富文本或尺寸。传入列表的 version 作为 expectedCommentVersion 可避免覆盖新编辑。", dict(edit,commentId=NAME,expectedCommentVersion=NAME),
         ["family","id","commentId"], write=True)
-    add("graph.comment.delete", "删除指定注释。", dict(GRAPH,commentId=NAME), ["family","id","commentId"], write=True)
+    add("graph.comment.delete", "删除指定注释，可用 expectedCommentVersion 检查目标未被改动。", dict(GRAPH,commentId=NAME,expectedCommentVersion=NAME), ["family","id","commentId"], write=True)
     add("graph.save", "请求 WPF 保存目标画布。使用最新修订及重开回读核实落盘。", dict(GRAPH), GRAPH, write=True)
     for op in CANVAS_WRITES | {"graph.export", "graph.comment.list", "validation.jump"}:
         spec = ops[op]["inputSchema"]
         spec["properties"] = dict(spec["properties"], compound=BOOL)
+        if op in CANVAS_WRITES:
+            spec["properties"]["expectedCanvasSha256"]={"type":"string","pattern":"^[0-9a-fA-F]{64}$"}
         if op in CANVAS_WRITES and op!="graph.save":
             spec["properties"]["save"] = {"type":"boolean", "default":False}
 

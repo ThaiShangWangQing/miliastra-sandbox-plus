@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-internal sealed class McpControl(LevelEdits level,string levelPath,int port,CancellationTokenSource lifetime)
+internal sealed partial class McpControl(LevelEdits level,string levelPath,int port,CancellationTokenSource lifetime)
 {
     internal delegate Task<bool> Sync(byte[] previous,byte[] next,List<(ushort Command,byte[] Body)> packets,
         List<(ulong Family,ulong Id)> deleted,List<byte[]> graphs);
@@ -56,11 +56,21 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
                     close=Text(request,"action")=="close" && result["status"]!.ToString()=="ok" && Peers.IsEmpty;
                 }
                 catch(EditorUi.ForegroundDeniedException ex) { result=Error("FOREGROUND_DENIED",ex.Message); }
+                catch(GraphConflictException ex)
+                {
+                    NotifyConflict(ex.Message);
+                    result=Error("EDIT_CONFLICT",ex.Message);
+                    result["revision"]=CurrentRevision();
+                }
                 catch(Exception ex) when(ex is IOException or InvalidDataException or InvalidOperationException or FormatException or
                     JsonException or ArgumentException or OverflowException or UnauthorizedAccessException or KeyNotFoundException or
                     System.Runtime.InteropServices.COMException or System.Windows.Automation.ElementNotAvailableException or
                     System.Windows.Automation.ElementNotEnabledException)
-                { result=Error(ex is IOException && ex.Message.Contains("另一会话")?"REVISION_CONFLICT":"OPERATION_FAILED",ex.Message); }
+                {
+                    var conflict=ex is IOException && ex.Message.Contains("另一会话");
+                    if(conflict) NotifyConflict(ex.Message);
+                    result=Error(conflict?"REVISION_CONFLICT":"OPERATION_FAILED",ex.Message);
+                }
                 byte[] output=JsonSerializer.SerializeToUtf8Bytes(result);
                 BinaryPrimitives.WriteInt32LittleEndian(length,output.Length);
                 await pipe.WriteAsync(length,token);
@@ -90,7 +100,7 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
             var gil = req["withLoadLimits"]?.GetValue<bool>() == true ? ContentValidation.ReadFile(levelPath) : null;
             var info = Ok(new{instance,levelPath,accountDirectory=level.AccountDirectory,port,pid=Environment.ProcessId,
                 connections=Peers.Count,wpfRegistered=EditorLifetime.ConnectedEditor!=null,canvasProtocol=3,
-                pinProtocol=2,graphInventory=true,backend="r3.23"},
+                pinProtocol=2,graphInventory=true,collaborationProtocol=1,lastConflict,backend="r3.24"},
                 instance,gil == null ? CurrentRevision() : ContentValidation.Digest(gil));
             if (level.RecoveryError != null) info["data"]!["recoveryError"] = level.RecoveryError;
             if (gil != null)
@@ -123,8 +133,13 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
             if(receipts.TryGetValue(requestId,out var previous))
                 return previous.Hash==fingerprint?previous.Result:Error("REQUEST_ID_REUSED","Request ID has different arguments");
         }
-        if(req["expectedRevision"] is JsonNode expected && !string.Equals(expected.ToString(),rev,StringComparison.OrdinalIgnoreCase))
+        var expected=req["expectedRevision"]?.ToString();
+        bool stale=expected!=null && !string.Equals(expected,rev,StringComparison.OrdinalIgnoreCase);
+        if(stale && action!="transaction")
+        {
+            if (mutation) NotifyConflict("关卡已更新，未执行 "+action+"。请重新读取对应资源。");
             return Error("REVISION_CONFLICT","当前修订为 "+rev);
+        }
         if(mutation && req["expectedRevision"]==null) return Error("INVALID_ARGUMENT","Missing expectedRevision");
         if (action is "backup.list" or "backup.get")
             return Ok(level.BackupCatalog(action=="backup.get" ? Text(req,"id") : null), instance, rev);
@@ -170,7 +185,26 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
         {
             var file = ContentValidation.ReadFile(levelPath);
             if (ContentValidation.Digest(file) != rev) return Error("REVISION_CONFLICT","读取引脚时关卡已变化");
-            var pins = LevelEdits.ListPins(Snapshot.ReadRoot(file), req);
+            var pinRoot = Snapshot.ReadRoot(file);
+            var source = "saved";
+            var mode = req["view"]?.ToString() ?? "auto";
+            if (mode!="saved" && EditorLifetime.ConnectedEditor is {} worker && !Peers.IsEmpty)
+            {
+                try
+                {
+                    var capture=await CanvasRequest(worker.Id,"graph.capture",req);
+                    var body=Convert.FromBase64String(Text(capture,"nativeGraphBase64"));
+                    var identity=LevelEdits.Key(Wire.Blob(1,body));
+                    if (identity!=(ulong.Parse(Text(req,"family")),ulong.Parse(Text(req,"id"))))
+                        throw new InvalidDataException("画布图号发生变化，请重新读取");
+                    pinRoot=Wire.Edit(pinRoot,10,s=>Wire.Edit(s,1,r=>LevelEdits.Key(r)==identity?Wire.Edit(r,1,_=>body):r));
+                    source="live";
+                }
+                catch(InvalidOperationException) when(mode=="auto") { /* Not open in WPF. */ }
+            }
+            else if(mode=="live")return Error("NO_WPF","需要已打开的画布");
+            var pins = LevelEdits.ListPins(pinRoot, req);
+            pins["source"]=source;
             if (CurrentRevision() != rev) return Error("REVISION_CONFLICT","读取引脚时关卡已变化");
             return Ok(pins,instance,rev);
         }
@@ -207,12 +241,27 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
         var context=Wire.One(before.Packets.Single(p=>p.Command==1022).Body,1);
         string directory=Wire.Text(context,3);
         var data=new JsonObject();
+        var live = new LiveEdit();
         byte[] next;
         PackageChanges? import=null;
         if (action == "backup.restore")
         {
             bool preview = req["preview"]?.GetValue<bool>() ?? false;
-            data = level.Restore(rev,Text(req,"id"),preview);
+            var id=Text(req,"id");
+            string? confirmed=null;
+            if(!preview && !Peers.IsEmpty && EditorLifetime.ConnectedEditor!=null)
+            {
+                byte[] candidate=[];
+                var check=level.Restore(rev,id,true,bytes=>candidate=Snapshot.ReadRoot(bytes));
+                confirmed=Text(check,"candidateRevision");
+                var original=ContentValidation.ReadFile(levelPath);
+                if(ContentValidation.Digest(original)!=rev) return Error("REVISION_CONFLICT","检查备份时关卡已变化");
+                await MergeLive(live,Snapshot.ReadRoot(original),candidate,data);
+                if(data["mergedCanvasGraphs"]!=null)
+                    throw new GraphConflictException("画布有未保存的修改，恢复备份可能覆盖它们。本次未还原，请先保存或导出。");
+                await RecheckLive(live);
+            }
+            data = level.Restore(rev,id,preview,confirmed:confirmed);
             if (preview)
             {
                 var receipt = Ok(data, instance, rev);
@@ -285,8 +334,17 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
             var changes=req["changes"]?.AsArray()??throw new InvalidDataException("Missing changes");
             bool preview=req["preview"]?.GetValue<bool>()??false;
             var results=new JsonArray();
+            var original=ContentValidation.ReadFile(levelPath);
+            if(ContentValidation.Digest(original)!=rev) return Error("REVISION_CONFLICT","准备编辑时关卡已变化");
+            byte[] root=Snapshot.ReadRoot(original);
+            byte[] proposed=stale
+                ? level.History.Rebase(expected!,before.Revision,root,changes,results,level)
+                : level.ApplyMcpChanges(root,changes,results);
+            if(stale) data["rebasedFrom"]=expected;
+            proposed=await MergeLive(live,root,proposed,data);
             if (!preview) data["backup"]=level.Backup(rev,"MCP 事务前");
-            next=level.Commit(before.Revision,root=>level.ApplyMcpChanges(root,changes,results),preview);
+            if (!preview) await RecheckLive(live);
+            next=level.Commit(before.Revision,_=>proposed,preview);
             data["results"]=results;
             if(preview)
             {
@@ -326,10 +384,16 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
                     try {delivered &= await peer(before.Revision,next,packets,deleted,graphs);}
                     catch(Exception ex) when(ex is IOException or ObjectDisposedException or OperationCanceledException or System.Net.Sockets.SocketException) {delivered=false;}
                 result["data"]!["uiSync"]=delivered?"sent":"reload_required";
+                if (live.Updates.Count!=0) await RefreshLive(live,result["data"]!.AsObject(),delivered);
             }
         }
-        catch(Exception ex) when(ex is IOException or InvalidDataException or InvalidOperationException or ArgumentException)
-        {result["data"]!["uiSync"]="reload_required";result["data"]!["syncError"]=ex.Message;}
+        catch(Exception ex) when(ex is IOException or InvalidDataException or InvalidOperationException or ArgumentException
+            or GraphConflictException or FormatException or OverflowException or JsonException)
+        {
+            result["data"]!["uiSync"]="reload_required";
+            result["data"]!["syncError"]=ex.Message;
+            NotifyConflict("存档已提交，画布同步未确认。请保留未保存编辑并核对最新内容。"+ex.Message);
+        }
         return result;
     }
     private static byte[] WatchSettings(List<(ushort Command,byte[] Body)> packets,byte[] previous,JsonObject request)
@@ -367,7 +431,7 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
     }
     private static async Task<JsonObject> CanvasRequest(int pid,string action,JsonObject request)
     {
-        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(action.StartsWith("sync.",StringComparison.Ordinal)?12:90));
         using var pipe=new NamedPipeClientStream(".",$"OfflineCanvas-{pid}",PipeDirection.InOut,PipeOptions.Asynchronous);
         try
         {
@@ -385,7 +449,13 @@ internal sealed class McpControl(LevelEdits level,string levelPath,int port,Canc
             byte[] response=new byte[length];
             await pipe.ReadExactlyAsync(response,timeout.Token);
             var reply=JsonNode.Parse(response)!.AsObject();
-            if(reply["error"]!=null) throw new InvalidOperationException(reply["error"]!.ToString());
+            if(reply["error"]!=null)
+            {
+                var message=reply["error"]!.ToString();
+                if(message.StartsWith("EDIT_CONFLICT ",StringComparison.Ordinal))
+                    throw new GraphConflictException(message["EDIT_CONFLICT ".Length..]);
+                throw new InvalidOperationException(message);
+            }
             return reply;
         }
         catch(Exception ex) when(ex is TimeoutException or OperationCanceledException)

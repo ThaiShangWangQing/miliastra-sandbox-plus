@@ -72,7 +72,9 @@ def request_pipe(instance, payload):
         if error==231 and time.monotonic()-started<30:
             kernel.WaitNamedPipeW(path,300)
             continue
-        if error==2 and time.monotonic()-started<1:
+        # A busy online WPF may take a few seconds to reopen its one-client pipe.
+        # Only retry opening the pipe, never replay a submitted editor action.
+        if error==2 and time.monotonic()-started<(4 if instance.startswith("MiliastraOnline-") else 1):
             time.sleep(.01)
             continue
         raise Failure("SESSION_UNAVAILABLE", f"控制管道不可用：{instance} (Win32 {error})")
@@ -227,7 +229,7 @@ def launch_owned(args):
         if p.returncode:
             raise Failure("LAUNCH_FAILED", diagnostic.strip())
     else:
-        exe = HOST/"bin/r3.23/NativeSession.exe"
+        exe = HOST/"bin/r3.24/NativeSession.exe"
         runtime=PROJECT.parent/"运行环境/dotnet"
         environment=dict(os.environ)
         if runtime.is_dir(): environment.update(DOTNET_ROOT=str(runtime), DOTNET_ROOT_X64=str(runtime),BEYOND_MCP_DATA=str(PROJECT.parent/"数据"),

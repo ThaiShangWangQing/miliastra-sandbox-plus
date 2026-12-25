@@ -73,16 +73,19 @@ def port(raw):
     return num(raw, 1), num(raw, 2)
 
 
+def properties(graph, args):
+    header = only(graph, 1)
+    interval = next((struct.unpack("<f", v)[0] for tag, wire, v in fields(graph)
+                     if tag == 101 and wire == 5), None)
+    return {**args, "graphType": str(num(header, 3)), "name": first_text(graph, 2),
+            "nodeCount": len(values(graph, 3)), "filterInterval": interval,
+            "supportsFilterInterval": args["family"] in {"20001", "20006"}}
+
+
 def read(view, op, args):
     if op == "graph.properties.get":
         _, record = view.graph(args["family"], args["id"])
-        graph = only(record, 1)
-        header = only(graph, 1)
-        interval = next((struct.unpack("<f", v)[0] for tag, wire, v in fields(graph)
-                         if tag == 101 and wire == 5), None)
-        return {**args, "graphType": str(num(header, 3)), "name": first_text(graph, 2),
-                "nodeCount": len(values(graph, 3)), "filterInterval": interval,
-                "supportsFilterInterval": args["family"] in {"20001", "20006"}}
+        return properties(only(record,1),args)
     if op == "compound.list":
         return {"compounds": [row for row, _ in entries(view)]}
     found = next(((r, body) for r, body in entries(view) if r["id"] == args["id"]), None)

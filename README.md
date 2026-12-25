@@ -6,19 +6,25 @@
 
 > 非官方项目，与 miHoYo / HoYoverse 无关。仓库不包含游戏客户端或完整的编辑器程序。部署脚本从本机游戏安装目录复制编辑器，并用游戏提供的 `beyond_pkg_version` 清单校验副本。随仓库提供的辅助数据见[运行数据说明](#随仓库发布的运行数据)。
 
-**[下载千星沙箱 Plus v1.14.0 完整包](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.14.0)**　适配**国服千星沙箱（WPF 节点图编辑器）7.3.0.49816948**，对应《原神》国服 7.3.0。适用于 Windows 10/11 x64。
+**[下载千星沙箱 Plus v1.15.0 完整包](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.15.0)**　适配**国服千星沙箱（WPF 节点图编辑器）7.3.0.49816948**，对应《原神》国服 7.3.0。适用于 Windows 10/11 x64。
 
 一个 ZIP 包含离线编辑器扩展、本地 TCP 服务、在线入口、MCP、知识库和运行环境。可直接安装，无需旧版、补丁或 SDK。首次部署从本机的匹配版游戏目录复制编辑器。可在游戏根目录的 `config.ini` 中查看 `wpf_version`。使用千星沙箱 7.2.0.49085326 时请下载 [v1.11.0](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.11.0)。
 
-1. 在 [Releases](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.14.0) 下载以 `win-x64.zip` 结尾的完整包，对照发布页核对 SHA-256，完整解压到本机新目录。GitHub 自动生成的 Source code 需自行构建。
+1. 在 [Releases](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.15.0) 下载以 `win-x64.zip` 结尾的完整包，对照发布页核对 SHA-256，完整解压到本机新目录。GitHub 自动生成的 Source code 需自行构建。
 2. 双击 **首次部署.cmd**。如果检测到下载标记，查看列出的脚本，确认来源和摘要后再输入 `Y`。设备要求所有脚本签名时请遵循组织策略。详见[下载与脚本排错](使用说明.md#脚本没有数字签名或无法运行)。
 3. 离线使用 **启动编辑器.cmd**。需要在线模式时使用 **启动在线编辑器.cmd**。升级后从新目录重新生成 MCP 配置。
 
 [本版修复与备份恢复](发行说明.md) · [7.3 适配范围和回退](7.3适配说明.md)
 
-### v1.14.0 节点图与 MCP
+### v1.15.0 在线查询与协作编辑
 
-本版补齐角色操控技能、职业和整数过滤器节点图，覆盖国服 7.3 原生注册的 11 个图族。新增目录诊断、四种类型的常量写入、泛型推导和当前画布读取。请查看[图族对照、引脚索引与用法](TCP平台/MCP/README.md#图族目录与孤立资源)。
+[在线 MCP 1.2.0](在线使用说明.md#在线查询与操作) 提供 **18 个工具、5 个资源模板和 69 项操作**。其中 48 项可通过 `online_query` 只读调用。可以读取当前 WPF 的未保存节点图、引脚、目录和选区，也可以核对同账号同关卡已保存的资源、信号、脚本、日志与负载报告。结果会注明数据来源。
+
+离线编辑器可以合并人工和 Agent 对同一图的兼容改动，并刷新已打开的画布。遇到同一字段冲突或删除与编辑冲突时会提示用户。在线编辑支持用节点位置、注释版本或画布摘要核对并发修改。
+
+### 图族和引脚
+
+支持角色操控技能、职业和整数过滤器节点图，覆盖国服 7.3 原生注册的 11 个图族。新增目录诊断、四种类型的常量写入、泛型推导和当前画布读取。请查看[图族对照、引脚索引与用法](TCP平台/MCP/README.md#图族目录与孤立资源)。
 
 ### 游戏在线模式
 
@@ -78,9 +84,9 @@
 
 ### MCP 接口
 
-Codex、Claude Code、VS Code 等客户端可用 stdio 或 Streamable HTTP 接入同一关卡。当前版本为 **MCP 1.10.0 / NativeSession r3.23 / WPF 扩展 r1.14.0**，已与国服 `7.3.0.49816948` 编辑器联调。
+Codex、Claude Code、VS Code 等客户端可用 stdio 或 Streamable HTTP 接入同一关卡。当前版本为 **MCP 1.11.0 / NativeSession r3.24 / WPF 扩展 r1.15.0**，已与国服 `7.3.0.49816948` 编辑器联调。
 
-服务提供 **23 个工具、5 个资源模板和 114 项可发现操作**，其中 48 项支持事务。工具是客户端直接调用的入口，例如 `editor_invoke`。操作是通过这些入口执行的具体任务，例如 `folder.search`。按会话查询 `editor_operations` 可查看哪些操作当前可用。
+离线服务提供 **23 个工具、5 个资源模板和 114 项可发现操作**，其中 48 项支持事务。工具是客户端直接调用的入口，例如 `editor_invoke`。操作是通过这些入口执行的具体任务，例如 `folder.search`。按会话查询 `editor_operations` 可查看哪些操作当前可用。
 
 | 任务 | 常用工具或操作 |
 | --- | --- |
@@ -124,7 +130,7 @@ cd miliastra-sandbox-plus
 2. 读取编辑器文件清单，比对 `BeyondEditor.dll` 的 MD5 和 `TCP平台/WpfCanvas/editor-profile.json` 中的版本指纹。版本不匹配时停止部署。
 3. 在临时副本中移除清单外的旧扩展。若安装目录保留了同版原文件备份，则按 MD5 补齐副本内缺失或有变化的文件。游戏安装目录保持原样。
 4. 补入节点定义索引和目录数据。按随包环境、本机 MCP 虚拟环境和系统 Python 的顺序查找解释器。
-5. 构建 `TCP平台/WpfCanvas/bin/r1.14.0/OfflineCanvas.dll` 和 `TCP平台/原生路径还原-CSharp/bin/r3.23/NativeSession.exe`，运行 `--check-editor` 核对原生符号。
+5. 构建 `TCP平台/WpfCanvas/bin/r1.15.0/OfflineCanvas.dll` 和 `TCP平台/原生路径还原-CSharp/bin/r3.24/NativeSession.exe`，运行 `--check-editor` 核对原生符号。
 6. 生成 `文件清单.json`。可用 `python verify_files.py` 复查清单中的文件。
 
 | 参数 | 作用 |
@@ -166,7 +172,7 @@ cd miliastra-sandbox-plus
 
 **写入前先调用 `backup.create` 并确认快照 ID。** 用 `editor_describe` 查参数，写入时携带最新的 `expectedRevision` 和唯一的 `requestId`。仅将 `transactional: true` 的操作放入 `editor_transaction`，可先用 `preview: true` 预演。发生修订冲突时先重读目标。
 
-WPF 注释和整理操作默认保留在画布中。传入 `save: true` 或单独调用 `graph.save` 后，检查返回的 `saved` 和 `verifiedLevelSha256`，确认已落盘。
+离线 WPF 注释和整理操作默认保留在画布中。传入 `save: true` 或单独调用 `graph.save` 后，检查返回的 `saved` 和 `verifiedLevelSha256`，确认已落盘。
 
 ## 环境要求
 

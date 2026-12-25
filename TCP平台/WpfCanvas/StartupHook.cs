@@ -73,16 +73,33 @@ internal static class CanvasSelection
                         reply = await app.Dispatcher.InvokeAsync(async () =>
                         {
                             var current = OnlineSession.Read();
-                            if (request.Action == "session.info")
+                            if (request.Action != "session.info" && (current == null || request.Session != current.Token))
+                                throw new InvalidOperationException("游戏关卡已切换或正在重新连接，请重新读取在线会话。");
+                            if (request.Action is "session.info" or "session.check")
                                 return (object)new { online=true, pid=Environment.ProcessId, session=current?.Token,
                                     levelId=current?.Level.ToString(), uid=current?.Uid.ToString(),
-                                    savedLevelAvailable=current?.FileName!=null, version=EditorProfile.Get("testedVersion") };
-                            if (current==null || request.Session!=current.Token)
-                                throw new InvalidOperationException("游戏关卡已切换或正在重新连接，请重新读取在线会话。");
+                                    savedLevelAvailable=current?.FileName!=null, savedLevelPath=current?.FileName,
+                                    version=EditorProfile.Get("testedVersion") };
+                            if (request.Action is "graph.list" or "graph.read" or "folder.list" or "graph.comment.read"
+                                or "ui.window" or "ui.selection" or "ui.windows")
+                                return await OnlineQueries.Query(request.Action, request.Arguments, timeout.Token);
+                            if (request.Action is "ui.focus" or "ui.select" or "ui.expand" or "ui.collapse")
+                                return OnlineNavigation.Invoke(request.Action,request.Arguments);
+                            if (request.Action == "ui.canvas.get") return Execute(app,request with { Action = "get" });
                             if (request.Action is "get" or "set") return Execute(app,request);
                             if(request.Action=="editor.close")throw new InvalidOperationException("请在游戏中关闭在线编辑器。");
                             return await EditorCommands.Invoke(request.Action, request.Arguments,timeout.Token);
                         }, System.Windows.Threading.DispatcherPriority.Normal,timeout.Token).Task.Unwrap();
+                    }
+                    else if (request.Action is "sync.capture" or "sync.prepare" or "sync.apply" or "sync.notice" &&
+                        !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LEVEL")))
+                    {
+                        reply = await app.Dispatcher.InvokeAsync(() => request.Action switch {
+                            "sync.capture" => (object)LiveRefresh.Capture(request.Arguments),
+                            "sync.prepare" => LiveRefresh.Prepare(request.Arguments),
+                            "sync.apply" => LiveRefresh.Apply(request.Arguments),
+                            _ => CollaborationNotice.Show(request.Arguments.GetProperty("message").GetString()!)
+                        }, System.Windows.Threading.DispatcherPriority.Normal, timeout.Token);
                     }
                     else if (request.Action == "editor.close" &&
                         !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LEVEL")))
@@ -151,6 +168,14 @@ internal static class CanvasSelection
 
     internal static object SelectNode(object canvas, uint nodeId) =>
         Execute(Application.Current, new Request("set", Token(canvas), [nodeId.ToString()]));
+
+    internal static void RestoreSelection(object canvas,string[] nodes)
+    {
+        if(nodes.Length==0 || !Application.Current.Windows.Cast<Window>().SelectMany(Canvases)
+            .Any(c=>ReferenceEquals(c,canvas))) return;
+        var existing=NodeIds(canvas).Keys.Select(id=>id.ToString()).ToHashSet();
+        Execute(Application.Current,new Request("set",Token(canvas),nodes.Where(existing.Contains).ToArray()));
+    }
 
     private static Dictionary<uint,uint> NodeIds(object canvas)
     {

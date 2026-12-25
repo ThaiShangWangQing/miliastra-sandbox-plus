@@ -10,11 +10,12 @@ internal sealed partial class LevelEdits
     internal JsonObject BackupCatalog(string? id) => WithFileLock(() => projectBackups.List(backups, id));
     internal JsonObject Backup(string revision, string label) =>
         WithFileLock(() => projectBackups.Create(revision, label));
-    internal JsonObject Restore(string revision, string id, bool preview) => WithFileLock(() =>
+    internal JsonObject Restore(string revision, string id, bool preview, Action<byte[]>? inspect=null, string? confirmed=null) => WithFileLock(() =>
     {
         lock (gate)
         {
-            var result = projectBackups.Restore(backups, revision, id, preview);
+            var result = projectBackups.Restore(backups, revision, id, preview,inspect,confirmed);
+            if (!preview) History.Clear();
             if (!preview)
                 SaveObservation?.Publish(Convert.FromHexString(result["candidateRevision"]!.GetValue<string>()),
                     true, "已恢复备份并校验关卡内容。");
@@ -255,7 +256,7 @@ internal sealed class McpBackups(string level)
         { Console.Error.WriteLine("已完成恢复，暂存文件清理失败：" + ex.Message); }
     }
 
-    internal JsonObject Restore(LevelBackups auto, string revision, string id, bool preview)
+    internal JsonObject Restore(LevelBackups auto, string revision, string id, bool preview, Action<byte[]>? inspect, string? confirmed)
     {
         Recover();
         CheckRevision(revision);
@@ -300,7 +301,8 @@ internal sealed class McpBackups(string level)
                 throw new InvalidDataException("备份的内部关卡编号缺失或不一致。");
             var result = new JsonObject { ["id"] = id, ["candidateRevision"] = next,
                 ["scope"] = full ? "level+comments+logsettings+external_lua_file" : "level", ["committed"] = !preview };
-            if (preview) return result;
+            if(confirmed!=null && next!=confirmed) throw new InvalidDataException("检查画布期间备份内容已改变，请重新选择。");
+            if (preview) { inspect?.Invoke(bytes); return result; }
             result["beforeRestore"] = Create(revision, "恢复前 " + id[..12]);
             var targets = Targets(full);
             var journal = new Recovery(Path.GetFileName(level), result["beforeRestore"]!["id"]!.GetValue<string>(), full);

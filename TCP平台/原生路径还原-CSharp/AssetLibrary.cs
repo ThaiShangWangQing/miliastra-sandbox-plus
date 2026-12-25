@@ -184,19 +184,25 @@ internal sealed class AssetLibrary(string directory)
     internal static int PayloadKind(byte[] document) =>
         Proto.Fields(document).Single(f=>f.Field>=11 && f.Body!=null).Field;
 
-    internal static void Export(string path,byte[] script,ulong owner,ulong level)
+    internal static byte[] ScriptPackage(byte[] script,ulong owner,ulong level,long timestamp,string fileName)
     {
-        if(!Path.IsPathFullyQualified(path) || !Path.GetExtension(path).Equals(".gia",StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Expected an absolute .gia destination");
         var key=Wire.Join(Wire.UInt(2,30),Wire.UInt(4,Proto.Number(script,1)));
         var asset=Wire.Join(Wire.Blob(1,key),Wire.Blob(3,Wire.One(script,2)),Wire.UInt(5,69),
             Wire.Blob(35,Wire.Blob(1,script)));
-        var stamp=$"{owner}-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}-{level}-\\{Path.GetFileName(path)}";
+        var stamp=$"{owner}-{timestamp}-{level}-\\{fileName}";
         var body=Wire.Join(Wire.Blob(1,asset),Wire.Blob(3,Encoding.UTF8.GetBytes(stamp)),Wire.Blob(5,"7.3.0"u8.ToArray()));
         var data=new byte[body.Length+24];
         foreach(var (offset,value) in new[]{(0,data.Length-4),(4,1),(8,806),(12,3),(16,body.Length),(data.Length-4,1657)})
             BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(offset),value);
         body.CopyTo(data,20);
+        return data;
+    }
+
+    internal static void Export(string path,byte[] script,ulong owner,ulong level)
+    {
+        if(!Path.IsPathFullyQualified(path) || !Path.GetExtension(path).Equals(".gia",StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Expected an absolute .gia destination");
+        var data=ScriptPackage(script,owner,level,DateTimeOffset.UtcNow.ToUnixTimeSeconds(),Path.GetFileName(path));
         var tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
         try
         {

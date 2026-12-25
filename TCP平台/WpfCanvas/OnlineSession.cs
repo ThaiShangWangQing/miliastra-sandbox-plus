@@ -64,7 +64,6 @@ internal static class OnlineSession
         if(current.FileName is string file)return file+".comments.json";
         var root=Environment.GetEnvironmentVariable("BEYOND_OFFLINE_ROOT") ?? throw new IOException("未提供项目目录。");
         var dir=Path.Combine(root,"数据","在线注释",current.Uid.ToString(CultureInfo.InvariantCulture));
-        Directory.CreateDirectory(dir);
         return Path.Combine(dir,current.Level.ToString(CultureInfo.InvariantCulture)+".comments.json");
     }
 }

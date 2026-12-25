@@ -28,6 +28,14 @@ def ordinary(record):
 def describe_entry(view, folder, entry):
     row = dict(entry, folderId=folder["id"], category=folder["category"], type="resource")
     family = BY_PAGE.get(entry["page"])
+    if hasattr(view,"live_names"):
+        if family:
+            row["family"]=family
+            name=view.live_names.get((family,entry["id"]))
+            if name is not None:row.update(type="graph",name=name)
+            else:row["issue"]="NOT_IN_LIVE_REGISTRY"
+        elif entry["page"]=="7900":row["type"]="script"
+        return row
     if family:
         row["family"] = family
         graph = view.graphs.get((family, entry["id"]))

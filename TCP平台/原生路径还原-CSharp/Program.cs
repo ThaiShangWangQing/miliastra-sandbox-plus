@@ -4,6 +4,8 @@ using System.Net;
 using System.Net.Sockets;
 using Microsoft.Win32;
 
+if(args is ["--online-read", ..]) return OnlineRead.Command(args);
+if(args is ["--validate-saved-readonly",var savedPath]) return await ContentValidation.Command(savedPath,onlineRead:true);
 if(args is ["--check-editor",var dll,var profile])return EditorCompatibility.Check(dll,profile);
 if(args is ["--check-level", var inputLevel])
 {
@@ -108,10 +110,11 @@ async Task Serve(Socket socket)
     AssetLibrary? library=null;
     var previews=new PrefabPreview();
     var peerId=Guid.NewGuid();
+    var pendingEdits=new PeerGraphEdits();
     var deletedGraphs=new HashSet<(ulong Family, ulong Id)>();
     try
     {
-        await foreach(var (cmd,body) in stream.Requests())
+        await foreach(var (cmd,body,receivedAt) in stream.Requests())
         {
             if (!ready && cmd == LocalValidationChannel.RequestCommand)
             {
@@ -147,12 +150,14 @@ async Task Serve(Socket socket)
                     Wire.Blob(2,"wpfApplicationService"u8.ToArray()),Wire.Blob(3,"closeondisconnect"u8.ToArray()),
                     Wire.Blob(4,Wire.Join(Wire.UInt(1,3),Wire.UInt(11,1)))));
                 await SendRecords(stream,level.AccountDirectory,"Beyond_Debug_Log",3006);
+                control.PeerViews[peerId]=pendingEdits;
                 control.Peers[peerId]=async (previous,next,packets,deleted,graphs)=>{
                     if(!revision.AsSpan().SequenceEqual(previous)) return false;
                     definitionSync.Observe(packets);
                     foreach(var key in deleted)
                     {
                         deletedGraphs.Add(key);
+                        pendingEdits.Remove(key);
                         published.Remove(key);
                         clientView.Remove(key);
                     }
@@ -161,6 +166,8 @@ async Task Serve(Socket socket)
                         if(Wire.Num(Wire.One(Wire.One(graph,1),1),3)==21002) continue;
                         var key=LevelEdits.Key(graph);
                         deletedGraphs.Remove(key);
+                        if(published.TryGetValue(key,out var prior))
+                            pendingEdits.Sent(key,clientView.GetValueOrDefault(key,prior),graph);
                         published[key]=graph;
                     }
                     foreach(var packet in packets) await Send(stream,packet.Command,packet.Command==1020?library.Refresh():packet.Body);
@@ -200,28 +207,45 @@ async Task Serve(Socket socket)
                 // Its first full echo is the client's representation, prior to user edits.
                 bool initial=awaitingInitialSync && received.Count==published.Count && received.Keys.All(published.ContainsKey);
                 using var delta=new MemoryStream();
+                var baselines=new Dictionary<(ulong,ulong),byte[]>(clientView);
                 foreach(var (key,graph) in received)
                 {
                     if(deletedGraphs.Contains(key)) continue;
-                    if(initial && !clientView.ContainsKey(key)) clientView[key]=LevelEdits.InitialView(published[key],graph);
-                    if(clientView.TryGetValue(key,out var previous) && graph.AsSpan().SequenceEqual(previous)) continue;
+                    if(pendingEdits.IsApplied(key,graph)) continue;
+                    if(pendingEdits.Baseline(key,receivedAt) is {} basis) baselines[key]=basis;
+                    if(initial && !baselines.ContainsKey(key)) baselines[key]=LevelEdits.InitialView(published[key],graph);
+                    if(baselines.TryGetValue(key,out var previous) && graph.AsSpan().SequenceEqual(previous)) continue;
                     Proto.Blob(delta,1,Wire.Blob(2,graph));
                 }
                 if(delta.Length>0 || pendingSignals!=null || Proto.Fields(body).Any(f=>f.Field is 3 or 4 or 6 or 8))
                 {
                     bool signalsComplete=false;
-                    revision=level.Commit(revision,root=>{
-                        var result=LevelEdits.SaveGraphs(root,delta.ToArray(),clientView);
+                    try { revision=level.Commit(revision,root=>{
+                        var result=LevelEdits.SaveGraphs(root,delta.ToArray(),baselines,pendingEdits,receivedAt);
                         result=definitionSync.Save(result,body,pendingSignals!=null);
                         result=level.SaveScripts(result,body,8,false);
                         if(pendingSignals==null) return result;
                         return LevelEdits.SaveSignals(result,pendingSignals,body,out signalsComplete);
-                    });
+                    }); }
+                    catch(GraphConflictException conflict)
+                    {
+                        level.SaveObservation?.Publish(revision,false,conflict.Message);
+                        control.NotifyConflict("画布保存冲突，磁盘内容未覆盖。"+conflict.Message);
+                        // 1015 releases the native send queue. Disk success is checked
+                        // separately using the actual serialized graph and save receipt.
+                        await Send(stream,1015,[]);
+                        continue;
+                    }
                     if(signalsComplete) pendingSignals=null;
                 }
                 if(initial) { awaitingInitialSync=false; Console.WriteLine($"Initial graph sync: {received.Count} graphs, {delta.Length} edit bytes"); }
                 foreach(var (key,graph) in received)
-                    if(!deletedGraphs.Contains(key)) clientView[key]=graph;
+                    if(!deletedGraphs.Contains(key))
+                    {
+                        pendingEdits.Saved(key,graph,receivedAt);
+                        clientView[key]=graph;
+                        published.TryAdd(key,graph);
+                    }
                 await Send(stream,1015,[]);
             }
             else if(cmd==1011 && Wire.Num(body,5)==3)
@@ -374,7 +398,7 @@ async Task Serve(Socket socket)
     catch (SocketException) { /* Peer disconnected. */ }
     catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }
     catch (ObjectDisposedException) when (shutdown.IsCancellationRequested) { }
-    finally { control.Peers.TryRemove(peerId,out _); }
+    finally { control.Peers.TryRemove(peerId,out _); control.PeerViews.TryRemove(peerId,out _); }
 }
 
 static async Task SendRecords(SessionTransport stream,string? account,string subdirectory,ushort command)

@@ -1,6 +1,6 @@
 {
-  "contractVersion": "1.10.0",
-  "backendBaseline": "NativeSession r3.23 / WPF CN 7.3.0.49816948",
+  "contractVersion": "1.11.0",
+  "backendBaseline": "NativeSession r3.24 / WPF CN 7.3.0.49816948",
   "supportedProtocolDesign": [
     "2025-11-25",
     "2026-07-28"
@@ -1416,10 +1416,11 @@
       },
       {
         "name": "editor_graph_get",
-        "description": "读取整图或按节点筛选，包含引脚、边、布局、变量和定义版本。",
+        "description": "读取整图或按节点筛选。默认优先读打开的 WPF 画布。指定 revision 或 view=saved 回读已保存数据，view=live 限定画布。",
         "inputSchema": {
           "type": "object",
           "properties": {
+            "view": {"type":"string","enum":["auto","live","saved"]},
             "session": {
               "type": "string",
               "minLength": 1

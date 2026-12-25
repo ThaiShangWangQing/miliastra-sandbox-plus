@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows.Media.Imaging;
+using System.Security.Cryptography;
 using static EditorCommands;
 
 internal static class CanvasComments
@@ -18,10 +19,12 @@ internal static class CanvasComments
         public object Wrapper => Call(Record, EditorProfile.Get("commentText"))!;
         public string Plain => Wrapper.GetType().GetProperty("Value")!.GetValue(Wrapper)?.ToString() ?? "";
         public List<NoteRun> Runs => NoteStyles.Read(Key, Plain) ?? [new NoteRun(Plain)];
+        public string Version => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+            new { Id, Plain, Runs, X, Y, frame=NoteStyles.ReadFrame(Key)?.ToString() }))).ToLowerInvariant();
         public object Describe()
         {
             var frame = NoteStyles.ReadFrame(Key);
-            return new { commentId = Id, nodeId = NodeId?.ToString(), x = X, y = Y,
+            return new { commentId = Id, version=Version, nodeId = NodeId?.ToString(), x = X, y = Y,
                 text = Plain, width = frame?.Width, height = frame?.Height,
                 runs = JsonSerializer.SerializeToElement(Runs, Json) };
         }
@@ -103,8 +106,9 @@ internal static class CanvasComments
             ?? throw new ArgumentException($"该图没有对应的节点或注释 {requested}");
         if (item != null && creating != (item.NodeId != null && item.Plain.Length == 0))
             throw new ArgumentException(creating ? "该节点已有注释，请使用更新操作" : "该节点没有注释");
-        if (item != null && Property(Property(item.Owner, "vmText"), "isEditing") is true)
-            throw new InvalidOperationException("该注释正在编辑");
+        if (item != null && (Property(Property(item.Owner, "vmText"), "isEditing") is true ||
+            (Text(args,"expectedCommentVersion") is {} expected && !expected.Equals(item.Version,StringComparison.OrdinalIgnoreCase))))
+            throw CollaborationNotice.Conflict($"注释 {item.Id} 正在编辑或已变化。已暂停本次修改，请重新读取注释。");
         double Coordinate(string key)
         {
             if (!args.TryGetProperty(key, out var input) || !input.TryGetSingle(out var value) || !float.IsFinite(value))

@@ -13,7 +13,7 @@ internal sealed class SessionTransport : IAsyncDisposable
     private readonly SemaphoreSlim writeLock=new(1,1);
     private readonly CancellationTokenSource closing=new();
     private readonly TaskCompletionSource handshake=new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private readonly Channel<(ushort Command,byte[] Body)> requests=Channel.CreateBounded<(ushort,byte[])>(
+    private readonly Channel<(ushort Command,byte[] Body,long Received)> requests=Channel.CreateBounded<(ushort,byte[],long)>(
         new BoundedChannelOptions(8) {SingleWriter=true,SingleReader=true,AllowSynchronousContinuations=false});
     private readonly Task reading;
 
@@ -23,7 +23,7 @@ internal sealed class SessionTransport : IAsyncDisposable
         reading=Task.Run(ReadFrames);
     }
 
-    internal IAsyncEnumerable<(ushort Command,byte[] Body)> Requests()=>requests.Reader.ReadAllAsync();
+    internal IAsyncEnumerable<(ushort Command,byte[] Body,long Received)> Requests()=>requests.Reader.ReadAllAsync();
 
     private async Task ReadFrames()
     {
@@ -59,7 +59,7 @@ internal sealed class SessionTransport : IAsyncDisposable
                 if(command==1016) continue;
                 var body=frame[8..^2];
                 for(int i=0;i<body.Length;i++) body[i]^=0xea;
-                await requests.Writer.WriteAsync((command,body),token);
+                await requests.Writer.WriteAsync((command,body,System.Diagnostics.Stopwatch.GetTimestamp()),token);
             }
         }
         catch(EndOfStreamException) { }

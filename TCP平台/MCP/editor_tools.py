@@ -16,7 +16,7 @@ import workspace_tools
 import graph_index
 import signal_tools
 import compound_tools
-from archive import GRAPH_REGISTRY, message
+from archive import GRAPH_REGISTRY, message, number, uint
 
 CONTRACT=json.loads((HERE/"编辑器接口契约.json").read_text("utf-8-sig"))
 TOOLS={t["name"]:t for t in CONTRACT["listToolsResult"]["tools"]}
@@ -211,30 +211,43 @@ def server_report_summary(record):
             "endMs": max((b for _, b in spans), default=None)}
 
 
+def signal_list(view):
+    doc=view.documents.get(("0","300","1","1073741825"))
+    records=values(only(only(doc,24),1),3) if doc else []
+    return {"signals":[{"name":readable(only(r,3)),"parameters":[{"name":readable(only(p,1)),"type":str(num(p,2))}
+                        for p in values(r,4)],"recordBase64":encode(r)} for r in records]}
+
 def sidecar_records(a, action):
     info=checked(pipe_call(a["session"],"info",withLoadLimits=action=="editor_reports"))
     wanted=None
     if a.get("graph"):
         view=snapshot(a["session"],info["revision"])
         wanted=debug.graph_id(view,a["graph"])
+    return archive_records(a,action,info,wanted,content.immutable)
+
+
+def archive_records(a, action, info, wanted, store, *, byte_limit=None):
     path=info["data"]["accountDirectory"]
     folder=Path(path)/("Beyond_Debug_Log" if action=="editor_logs" else "Beyond_Performance_Report") if path else None
     result=[]
-    for f in sorted(folder.glob("*.gia")) if folder and folder.is_dir() else []:
+    def read_record(f):
+        if f.is_symlink() or (hasattr(f,"is_junction") and f.is_junction()):
+            raise Failure("UNSAFE_PATH","日志文件链接已变化")
         data=f.read_bytes();size=int.from_bytes(data[4:8],"big")
         if len(data)<8 or size<=0 or len(data)<size+8:
-            raise Failure("INVALID_RECORD",str(f))
-        record=data[8:8+size];rid=digest(record)
+            raise Failure("INVALID_RECORD",f.name)
+        return data[8:8+size]
+    for f in sorted(folder.glob("*.gia")) if folder and folder.is_dir() else []:
+        if f.is_symlink() or (hasattr(f,"is_junction") and f.is_junction()):continue
+        record=read_record(f);rid=digest(record)
         if a.get("reportId") not in (None,rid,f.name):continue
         if wanted is not None:
             rows=debug.matching_rows(record,wanted,a.get("query",""),f.name)
             if rows:
-                result.append({"file":f.name,"id":rid,"matchedRows":len(rows),"graph":a["graph"],
-                               "blob":content.immutable(b"".join(message(1,row) for row in rows)),
-                               "sourceBlob":content.immutable(record)})
+                result.append({"file":f.name,"id":rid,"matchedRows":len(rows),"graph":a["graph"]})
             continue
         if a.get("query") and a["query"].casefold() not in f.name.casefold() and a["query"].encode() not in record:continue
-        item = {"file":f.name,"id":rid,"blob":content.immutable(record)}
+        item = {"file":f.name,"id":rid}
         if action=="editor_reports":
             try:
                 item["server"] = server_report_summary(record)
@@ -242,6 +255,22 @@ def sidecar_records(a, action):
                 item["server"] = {"error": str(exc)}
         result.append(item)
     page=paged(result,a,digest(json.dumps([info["revision"],result]).encode()))
+    # Materialize this page only. Avoid evicting earlier blobs before the caller
+    # can read them, and do not return a stale file under its old digest.
+    sizes={}
+    def keep(body):
+        sizes[digest(body)]=len(body)
+        if byte_limit is not None and (sum(sizes.values())>byte_limit or len(sizes)>1024):
+            raise Failure("PAYLOAD_TOO_LARGE","本页日志超过在线缓存容量，请减小 pageSize")
+        return store(body)
+    for item in page["items"]:
+        record=read_record(folder/item["file"])
+        if digest(record)!=item["id"]:raise Failure("REVISION_CONFLICT","日志在读取过程中已变化，请重新查询")
+        if wanted is not None:
+            rows=debug.matching_rows(record,wanted,a.get("query",""),item["file"])
+            item["sourceBlob"]=keep(record)
+            record=b"".join(message(1,row) for row in rows)
+        item["blob"]=keep(record)
     if action=="editor_reports" and "loadLimits" in info["data"]:
         page["loadLimits"]=info["data"]["loadLimits"]
     if wanted is not None:
@@ -299,15 +328,15 @@ def dispatch(name,a):
         def capability(entry):
             op = entry["operation"]
             if op in workspace_tools.CANVAS_READS and info["data"].get("canvasProtocol",0)<3:
-                return dict(entry,available=False,reason="需要 v1.14.0 的宿主及画布扩展，请关闭旧会话后重开")
+                return dict(entry,available=False,reason="需要 v1.15.0 的宿主及画布扩展，请关闭旧会话后重开")
             if op=="graph.diagnostics" and not info["data"].get("graphInventory"):
-                return dict(entry,available=False,reason="目录诊断需要支持关卡图索引的宿主 r3.23")
+                return dict(entry,available=False,reason="目录诊断需要支持关卡图索引的宿主 r3.24")
             if op in {"pin.set", "node.instantiate"} and info["data"].get("pinProtocol",0)<2:
-                return dict(entry,available=False,reason="请在 v1.14.0 或更新的本地服务上使用此契约")
+                return dict(entry,available=False,reason="请在 v1.15.0 或更新的本地服务上使用此契约")
             if entry["operation"] in workspace_tools.BRIDGE and (
                     info["data"].get("canvasProtocol",0)<2 or not info["data"].get("wpfRegistered")
                     or not info["data"].get("connections")):
-                return dict(entry,available=False,reason="需要 r3.23 宿主及已连接的 r1.14.0 离线 WPF")
+                return dict(entry,available=False,reason="需要 r3.24 宿主及已连接的 r1.15.0 离线 WPF")
             if entry["operation"].startswith("ui.canvas.") and not info["data"].get("canvasProtocol"):
                 return dict(entry,available=False,reason="画布选区需要 r3.12 宿主和随包画布组件")
             if entry["domain"]=="ui" and not (info["data"].get("wpfRegistered") and info["data"]["connections"]):
@@ -414,10 +443,7 @@ def dispatch(name,a):
             return view_result(view,{"bootstrap":content.immutable(view.context)})
         if op=="signal.list":
             view=snapshot(instance,a.get("expectedRevision"))
-            doc=view.documents.get(("0","300","1","1073741825"))
-            records=values(only(only(doc,24),1),3) if doc else []
-            return view_result(view,{"signals":[{"name":readable(only(r,3)),"parameters":[{"name":readable(only(p,1)),"type":str(num(p,2))}
-                                    for p in values(r,4)],"recordBase64":encode(r)} for r in records]})
+            return view_result(view,signal_list(view))
         if op=="script.read":
             view=snapshot(instance,a.get("expectedRevision"));doc=view.documents.get(("0","30","0",args["id"]))
             if doc is None:raise Failure("NOT_FOUND","未知脚本")
@@ -465,6 +491,11 @@ def dispatch(name,a):
         return r
     if name in ("editor_logs","editor_reports"):return sidecar_records(a,name)
     v=snapshot(instance,a.get("revision"))
+    return read_snapshot(name,a,v,content.immutable,allow_canvas=True)
+
+
+def read_snapshot(name,a,v,store,*,allow_canvas=False):
+    """Shared decoding only. Online callers supply their own snapshot and in-memory blob store."""
     if name=="editor_resources":
         allowed=None
         if "folderId" in a or "category" in a:
@@ -493,11 +524,26 @@ def dispatch(name,a):
         return view_result(v,paged(rows,a,v.revision))
     if name=="editor_graph_get":
         k,row=v.graph(**{"family":a["graph"]["family"],"id_":a["graph"]["id"]});g=only(row,1)
+        source="saved"
+        mode=a.get("view","saved" if "revision" in a else "auto")
+        if allow_canvas and mode!="saved":
+            response=pipe_call(v.session,"graph.capture",**a["graph"],expectedRevision=v.revision)
+            if response["status"]=="ok":
+                g=decoded(response["data"]["nativeGraphBase64"])
+                # Keep the outer row fields for binary round trips.
+                row=b"".join(message(1,g) if f==1 else message(f,x) if w==2 else
+                             number(f,x) if w==0 else uint((f<<3)|w)+x for f,w,x in fields(row))
+                source="live"
+            elif mode=="live" or response["error"]["code"] not in {"NO_WPF","OPERATION_FAILED"}:
+                checked(response)
         nodes=values(g,3)
         if "nodeIds" in a:
             ids=set(a["nodeIds"]);nodes=[n for n in nodes if str(num(n,1)) in ids]
-        part=paged(nodes,a,v.revision);part["items"]=[node_info(n) for n in part["items"]]
-        return view_result(v,dict(**part,key=keydict(k),name=v.names[k],record=content.immutable(row),
+        graphHash=digest(g)
+        part=paged(nodes,a,v.revision+source+graphHash);part["items"]=[node_info(n) for n in part["items"]]
+        title=readable(next(iter(values(g,2)),b""))
+        return view_result(v,dict(**part,key=keydict(k),name=title,record=store(row),
+                                   source=source,graphSha256=graphHash,
                                    variables=[encode(z) for z in values(g,6)],edges=[encode(z) for z in values(g,4)]))
     k=tuple(a["key"][f] for f in ("domain","kind","subtype","id"))
     if k not in v.documents:raise Failure("NOT_FOUND","未找到资源键")
@@ -508,7 +554,7 @@ def dispatch(name,a):
         return view_result(v,dict(**paged(rows,a,v.revision),indexed=["document dependencies","graph definitions","typed entity/graph pins","signal roles",
                             "prefab/instance mounts","instance prefab","widget tree","compound implementations","struct definitions"]))
     if name=="editor_resource_get":
-        d=v.documents[k];data={"key":keydict(k),"name":v.names.get(k,""),"record":content.immutable(d)}
+        d=v.documents[k];data={"key":keydict(k),"name":v.names.get(k,""),"record":store(d)}
         if a.get("format","json")=="json":data["fields"]=wire_fields(d)
         return view_result(v,data)
     raise Failure("UNSUPPORTED_OPERATION",name)

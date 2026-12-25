@@ -63,11 +63,11 @@ def trace_page(record, start, limit):
             "nextOffset":min(start+len(items),total)}
 
 
-def follow(account, session, cursor, wait_ms):
+def follow(account, session, cursor, wait_ms, *, store=content.immutable, fetch=None):
     baseline = not cursor
     previous = {}
     if cursor:
-        saved = json.loads(content.blob_path(cursor).read_bytes())
+        saved = json.loads(fetch(cursor) if fetch else content.blob_path(cursor).read_bytes())
         if not isinstance(saved,dict) or saved.get("format")!="debug-follow-v1" or saved.get("session")!=session:
             raise Failure("INVALID_CURSOR","日志游标不属于此会话")
         previous = saved["files"]
@@ -78,6 +78,7 @@ def follow(account, session, cursor, wait_ms):
         current = dict(previous)
         for path in sorted(directory.glob("*.gia")) if directory else []:
             try:
+                if path.is_symlink() or (hasattr(path,"is_junction") and path.is_junction()):continue
                 with path.open("rb") as reader:
                     header = reader.read(8)
                     length = int.from_bytes(header[4:8],"big")
@@ -105,9 +106,9 @@ def follow(account, session, cursor, wait_ms):
                 change = "appended"
             if len(rows)>first:
                 events.append({"file":path.name,"change":change,"firstRow":first,"rows":len(rows)-first,
-                               "blob":content.immutable(b"".join(message(1,row) for row in rows[first:]))})
+                               "blob":store(b"".join(message(1,row) for row in rows[first:]))})
         if baseline or events or time.monotonic()>=deadline:
             state = {"format":"debug-follow-v1","session":session,"files":current}
-            token = content.immutable(json.dumps(state,sort_keys=True).encode())
+            token = store(json.dumps(state,sort_keys=True).encode())
             return {"source":"Beyond_Debug_Log","baseline":baseline,"events":events,"cursor":token["uri"]}
         time.sleep(min(.25,max(0,deadline-time.monotonic())))

@@ -15,10 +15,17 @@ internal static class EditorCompatibility
             .Where(x=>x.t.GetDeclaringType().IsNil)
             .ToDictionary(x=>md.GetString(x.t.Namespace)+"."+md.GetString(x.t.Name),x=>x.h);
         List<string> missing=[];
-        void CheckType(string key,string[] props,string[] methods,string[] fields)
+        void CheckType(string key,string[] props,string[] methods,string[] fields,string? nested=null)
         {
-            var name=config[key];
+            if (!config.TryGetValue(key, out var name)) { missing.Add("profile."+key); return; }
             if(!types.TryGetValue(name,out var h)){missing.Add(name);return;}
+            if(nested!=null)
+            {
+                name+="+"+nested;
+                h=md.GetTypeDefinition(h).GetNestedTypes()
+                    .FirstOrDefault(t=>md.GetString(md.GetTypeDefinition(t).Name)==nested);
+                if(h.IsNil){missing.Add(name);return;}
+            }
             HashSet<string> p=[],m=[],f=[];
             while(!h.IsNil)
             {
@@ -41,6 +48,15 @@ internal static class EditorCompatibility
         CheckType("toolbarButton",[],[config["buttonAction"],config["setButtonAction"]],[]);
         CheckType("graphListRow",[],[],[config["rowGraphField"]]);
         CheckType("graphCodec",[],[config["serializeGraph"],config["onlineInstance"]],[config["onlineEnvelope"]]);
+        string Binding(string key) => config.GetValueOrDefault(key, "profile."+key);
+        CheckType("onlineSingleton",[],[],[Binding("onlineSingletonLazy")]);
+        CheckType("onlineRegistry",[],[],[Binding("onlineRegistryRoot")]);
+        CheckType("onlineRegistry",[],[],[Binding("onlineRegistryChildren"),Binding("onlineRegistryEntries")],
+            Binding("onlineRegistryGroup"));
+        CheckType("onlineFolderManager",[],[],[Binding("onlineCategories")]);
+        CheckType("onlineFolderCategory",[],[],[Binding("onlineFolders")]);
+        CheckType("onlineFolder",[],[],[Binding("onlineFolderId"),Binding("onlineFolderEntries"),"parent","categoryName"]);
+        CheckType("onlineFolderEntry",[],[],[Binding("onlineEntryId"),"itemType"]);
         CheckType("windowManager",[],[config["windowInstance"],config["openGraph"],config["openCompound"]],[]);
         CheckType("menuModel",["text"],[config["appendMenu"]],[]);
         CheckType("historyType",[],[config["recordProperty"]],[]);
@@ -84,7 +100,14 @@ internal static class EditorCompatibility
                 else if (!signatures.Contains((method, arity))) missing.Add($"{name}.{method}/{arity}");
         }
         Bridge("graphModel", ("graphRiskPredicate",0), ("graphNodes",0), ("graphLinks",0));
-        Bridge("graphCodec", ("loadGraph",2));
+        Bridge("graphCodec", ("loadGraph",2), ("decodeGraph",1));
+        Bridge("windowManager", ("tabManager",0));
+        Bridge("canvas", ("detachGraph",1), ("clearCanvas",0), ("bindCanvas",2));
+        Bridge("graphModel", ("clearGraph",0));
+        Bridge("historyType", ("clearGraphHistory",0));
+        if (config.TryGetValue("openTabsField",out var tabs) && config.ContainsKey("tabManagerType"))
+            CheckType("tabManagerType",[],[],[tabs]);
+        else missing.Add("profile.openTabsField");
         Bridge("commentData", ("commentPropertyAt",1), ("commentPropertyCount",0), ("newGraphModel",1));
         Bridge("canvas", ("saveGraph", 0), ("saveCompound", 0));
         Bridge("windowManager", ("openGraph", 4), ("openCompound", 4));

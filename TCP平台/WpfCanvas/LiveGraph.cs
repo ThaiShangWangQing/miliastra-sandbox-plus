@@ -75,6 +75,7 @@ internal static class LiveGraph
         var key = target.Document;
         var graph = FieldOf(canvas, "graphField")!;
         var nodes = Collection(canvas, "vmNodes").ToDictionary(n => (uint)Property(n,"id"));
+        if (action == "graph.comment.read") return CanvasComments.Execute("graph.comment.list", canvas, nodes, args);
         var selected = CanvasSelection.Selected(canvas);
         var result = new JsonObject
         {

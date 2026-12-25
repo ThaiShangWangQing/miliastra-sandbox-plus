@@ -18,9 +18,11 @@ internal static class Wire
     internal static ulong Num(byte[] msg, int field) => Proto.Fields(msg).SingleOrDefault(x => x.Field == field && x.Body == null).Number;
     internal static string Text(byte[] msg, int field) => new UTF8Encoding(false, true).GetString(One(msg,field));
 
-    private static IEnumerable<(int Field,int Start,int Payload,int End)> Layout(byte[] msg)
+    internal static IEnumerable<(int Field,int Start,int Payload,int End)> Layout(byte[] msg,int startOffset=0,int? endOffset=null)
     {
-        for (int i=0; i<msg.Length;)
+        int limit=endOffset??msg.Length;
+        if(startOffset<0 || limit<startOffset || limit>msg.Length) throw new InvalidDataException("Invalid message bounds");
+        for (int i=startOffset; i<limit;)
         {
             int start=i;
             ulong tag=Proto.ReadUInt(msg,ref i);
@@ -35,7 +37,7 @@ internal static class Wire
                     payload=i; i=checked(i+n); break;
                 default: throw new InvalidDataException("Unsupported field type");
             }
-            if (i>msg.Length || tag<8) throw new InvalidDataException("Invalid field");
+            if (i>limit || tag<8 || tag>uint.MaxValue) throw new InvalidDataException("Invalid field");
             yield return (checked((int)(tag>>3)),start,payload,i);
         }
     }
@@ -80,6 +82,7 @@ internal sealed partial class LevelEdits(string path)
     private readonly LevelBackups backups=new(Path.GetFullPath(path));
     private readonly object gate = new();
     internal SaveSessionReceipt? SaveObservation { get; init; }
+    internal RevisionHistory History { get; } = new();
     internal volatile string? RecoveryError;
     internal string? AccountDirectory
     {
@@ -132,7 +135,8 @@ internal sealed partial class LevelEdits(string path)
                 throw new IOException("关卡已被另一会话修改，请重新载入");
             if (data.Length<24 || BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(16))!=data.Length-24)
                 throw new InvalidDataException("Invalid GIL container");
-            byte[] root=change(data[20..^4]);
+            byte[] priorRoot=data[20..^4];
+            byte[] root=change(priorRoot);
             if (data.AsSpan(20,data.Length-24).SequenceEqual(root)) return revision;
             byte[] output=new byte[checked(root.Length+24)];
             data.AsSpan(0,20).CopyTo(output);
@@ -165,6 +169,7 @@ internal sealed partial class LevelEdits(string path)
             }
             finally { if (File.Exists(tmp)) File.Delete(tmp); }
             var savedRevision = SHA256.HashData(output);
+            History.Observe(revision,savedRevision,priorRoot,root);
             SaveObservation?.Publish(savedRevision, true, "已完成写入、刷新和原子替换，回执与当前内容哈希一致。");
             return savedRevision;
         }
@@ -176,7 +181,8 @@ internal sealed partial class LevelEdits(string path)
         return (Proto.Number(k,2),Wire.Num(k,5));
     }
 
-    internal static byte[] SaveGraphs(byte[] root, byte[] request, Dictionary<(ulong,ulong),byte[]>? clientView=null)
+    internal static byte[] SaveGraphs(byte[] root, byte[] request, Dictionary<(ulong,ulong),byte[]>? clientView=null,
+        PeerGraphEdits? pending=null,long receivedAt=0)
     {
         var changed=Proto.Records(request,1).Select(r=>Wire.One(r,2)).ToDictionary(Key);
         if (changed.Count==0) return root;
@@ -185,6 +191,9 @@ internal sealed partial class LevelEdits(string path)
         {
             if (!changed.Remove(Key(old),out var replacement)) return old;
             if (old.AsSpan().SequenceEqual(replacement)) return old;
+            if(pending?.NeedsMerge(Key(old),receivedAt)==true &&
+                pending.Baseline(Key(old),receivedAt) is {} baseline)
+                return GraphMerge.Merge(baseline,old,replacement);
             if(clientView!=null && clientView.TryGetValue(Key(old),out var previous))
                 return MergeVisibleGraph(old,previous,replacement);
             // This 7.2 WPF drops unavailable client pin definitions during a full sync.
@@ -196,29 +205,8 @@ internal sealed partial class LevelEdits(string path)
         return Wire.Edit(root,10,_=>graphs);
     }
 
-    private static byte[] MergeVisibleGraph(byte[] stored,byte[] previous,byte[] incoming)
-    {
-        if(stored.AsSpan().SequenceEqual(previous)) return incoming;
-        byte[] oldGraph=Wire.One(stored,1), seen=Wire.One(previous,1), edited=Wire.One(incoming,1);
-        var before=Proto.Records(seen,3).ToDictionary(n=>Proto.Number(n,1));
-        var after=Proto.Records(edited,3).ToDictionary(n=>Proto.Number(n,1));
-        var retained=new HashSet<ulong>();
-        byte[] merged=Wire.Edit(oldGraph,3,n=>
-        {
-            ulong id=Proto.Number(n,1);
-            retained.Add(id);
-            if(!before.TryGetValue(id,out var visible)) return n;
-            if(!after.TryGetValue(id,out var updated)) return null;
-            return visible.AsSpan().SequenceEqual(updated) ? n : Wire.MergeFields(n,visible,updated);
-        });
-        using var nodes=new MemoryStream();
-        foreach(var (id,node) in after)
-            if(!retained.Contains(id)) Proto.Blob(nodes,3,node);
-        merged=Wire.Join(merged,nodes.ToArray());
-        // Use the edited graph's surviving layout only for fields changed by WPF.
-        merged=Wire.MergeFields(merged,seen,edited,3);
-        return Wire.Edit(stored,1,_=>merged);
-    }
+    internal static byte[] MergeVisibleGraph(byte[] stored,byte[] previous,byte[] incoming)
+        => GraphMerge.ApplyProjection(stored,previous,incoming);
 
     // Build only the observed representation differences of the 7.2 WPF serializer.
     // Real changes in the first bulk save must survive even if it is also the initial echo.

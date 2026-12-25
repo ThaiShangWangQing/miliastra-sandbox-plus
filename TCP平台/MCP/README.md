@@ -1,8 +1,10 @@
 # 离线 WPF 节点图编辑器 MCP
 
-千星沙箱 Plus v1.14.0 完整包内置 MCP 适配器 1.10.0 和 NativeSession r3.23，适配国服 WPF 7.3.0.49816948。MCP 通过当前 Windows 用户的命名管道接入正在使用的关卡。Agent 可以独立断开和重新附着。WPF 和 MCP 使用同一套 GIL 提交、备份及整包导入代码。
+千星沙箱 Plus v1.15.0 完整包内置离线 MCP 适配器 1.11.0 和 NativeSession r3.24，适配国服 WPF 7.3.0.49816948。MCP 通过当前 Windows 用户的命名管道接入正在使用的关卡。Agent 可以独立断开和重新附着。离线 WPF 和离线 MCP 使用同一套 GIL 提交、备份及整包导入代码。
 
-[7.3 适配说明](../../7.3适配说明.md) · [7.3 新节点保存验证](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.14.0/TCP平台/MCP/验证7.3节点.py)
+本文以离线模式为主。[在线 MCP 1.2.0 的参数、数据来源与使用示例](../../在线使用说明.md#在线查询与操作) 单独列出。在线提供 18 个工具、5 个资源模板和 69 项操作，其中 48 项接受 `online_query` 查询。
+
+[7.3 适配说明](../../7.3适配说明.md) · [7.3 新节点保存验证](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.15.0/TCP平台/MCP/验证7.3节点.py)
 
 ## 在线 WPF 连接
 
@@ -84,6 +86,28 @@
 | `graph.introspect` | 返回节点名、位置、定义、实际引脚及连线。支持 nodeIds、offset、limit（默认 100，最大 500），下一页使用 nextOffset。 |
 
 三项默认读取当前画布，可传 `ui.canvas.get` 的 canvas，或传 family 和 id，复合图另加 compound=true。没有匹配的可见图时先调用 `ui.open`。多个窗口无法确定焦点时显式指定画布。切换画布后请重新获取标识。读取画布不会触发保存。
+
+## 人工与 MCP 同时编辑
+
+离线宿主可以直接改写 GIL，WPF 则有自己的未保存画布。需要同时工作时，先用 `editor_sessions` 核对目标，用 `editor_attach` 取得当前修订。打开相同路径时优先复用宿主，包括从命令行连接 MCP 已开的临时端口。两个独立宿主、两个不同关卡副本和游戏会话之间不会自动合并。
+
+- `editor_graph_get` 和 `pin.list` 默认优先取可见画布，返回 `source=live` 或 `source=saved`。`view=live` 要求该图已打开，`view=saved` 强制从存档核对。给 `editor_graph_get` 指定 revision 时默认读取该存档版本。实时图的 graphSha256 可能变化，即使磁盘 revision 不变。
+- 普通节点图事务按节点 ID 和引脚槽位合并。人工移动节点与 AI 改另一个引脚、人工添加注释与 AI 移动节点等可以共存。若修改涉及已有人工草稿的同一张普通图，提交时会把这张图的草稿一起保存，并在 `mergedCanvasGraphs` 中列出。其他图不随事务提交。建议先预演并检查变更，再正式写入。
+- 宿主仅在内存保留最近 16 次变动，旧图记录合计上限 64 MiB。已知基线的部分节点、引脚、连线、图名事务可以自动合并，返回 `rebasedFrom`。不认识的修订、跨宿主历史和无法证明安全的操作仍会拒绝。还原会清除旧历史。
+- 修改同一位置或同一槽位、删除另一方正在修改的节点、删除打开的图等冲突会保留原内容，并向已连接的 WPF 发出提示。收到 `EDIT_CONFLICT` 或 `REVISION_CONFLICT` 时重新读取目标，再用新请求标识提交核对后的操作。不要自动覆盖或盲目重放。
+- 直接操作画布时可传 `expectedCanvasSha256`，其值取自 `graph.capture` 的正文摘要。修改或删除注释可用 `graph.comment.list` 里该条注释的 `version` 作为 `expectedCommentVersion`，只检查这条注释。
+
+### 判断是否已同步
+
+| 回执 | 含义 |
+|---|---|
+| `committed=true` | 离线事务已提交，遇到刷新错误也不要再次执行同一个新增或删除 |
+| `uiSync=applied` | 已对照原生模型回读打开的目标普通图，canvasUpdates 返回各图摘要和 historyReset |
+| `uiSync=sent` | 已发送资源更新，未进行画布回读，例如当前图未打开 |
+| `uiSync=no_peer` | 没有已连接的编辑器 |
+| `uiSync=reload_required` | 已保存但未能确认刷新。请保留未保存编辑，先对比 live 和 saved 再决定是否重开 |
+
+坐标移动通过原生属性和撤销历史更新。节点增删、连线、常量等结构变化需要重建受影响图的视图，可能清空该图的原生撤销栈，见 `historyReset`。冲突提示记录在宿主日志和 `editor_attach` 的 lastConflict。复合实现图、脚本与整关配置没有普通节点图的逐项并发合并保证。
 
 ## 多宿主协作
 
@@ -204,7 +228,7 @@
 
 ## WPF 画布和内容校验
 
-启动 r3.23 宿主和 r1.14.0 画布扩展。已启动的旧实例需要重新打开。以下界面动作独立执行，检查 `available` 后再调用。没有连接窗口时，仍能执行存档操作和 `validation.run`。
+启动 r3.24 宿主和 r1.15.0 画布扩展。已启动的旧实例需要重新打开。以下界面动作独立执行，检查 `available` 后再调用。没有连接窗口时，仍能执行存档操作和 `validation.run`。
 
 - `ui.open` 接受 family 和 id，也可传 resource 打开信号管理器、资源管理器、日志或负载等窗口。`ui.locate` 另外传 nodeId。操作复合画布时传 `compound:true` 和定义 ID。
 - `graph.layout` 整理全图，可用非空 nodeIds 限定范围。`graph.undo` 和 `graph.redo` 使用编辑器历史。
@@ -220,11 +244,11 @@
 
 ## 验证与数据位置
 
-下列回归脚本位于 [v1.14.0 源码](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/tree/v1.14.0/TCP平台/MCP)中。请先从源码部署并安装 MCP 依赖，将 `<PROJECT_ROOT>` 替换为本机源码根目录。
+下列回归脚本位于 [v1.15.0 源码](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/tree/v1.15.0/TCP平台/MCP)中。请先从源码部署并安装 MCP 依赖，将 `<PROJECT_ROOT>` 替换为本机源码根目录。
 
 本版提供 23 个 MCP 工具、5 个资源模板和 114 项可发现操作。`--details` 额外用存档中已有的连线和元件挂载执行拆卸、重连和回读。大包排障可用 `--trace` 记录 WPF 帧编号、长度和心跳时间。
 
-[验证MCP.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.14.0/TCP平台/MCP/验证MCP.py) 创建临时关卡副本，使用官方 SDK 从两个独立客户端发起事务并校验最终存档。可用 `--http` 测试双协议的 HTTP 通道，`--wpf` 同时启动界面，`--gia` 指定原始“起源一存档.gia”进行 12,970 条记录的回归。测试结束后退出该测试会话。下面的命令演示如何同时验证界面和 HTTP 服务。
+[验证MCP.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.15.0/TCP平台/MCP/验证MCP.py) 创建临时关卡副本，使用官方 SDK 从两个独立客户端发起事务并校验最终存档。可用 `--http` 测试双协议的 HTTP 通道，`--wpf` 同时启动界面，`--gia` 指定原始“起源一存档.gia”进行 12,970 条记录的回归。测试结束后退出该测试会话。下面的命令演示如何同时验证界面和 HTTP 服务。
 
 ```powershell
 $python = "$env:LOCALAPPDATA\BeyondEditorMCP\python-v1\Scripts\python.exe"
@@ -232,11 +256,11 @@ $local = "$env:USERPROFILE\AppData\LocalLow\miHoYo\原神\BeyondLocal"
 & $python -X utf8 '<PROJECT_ROOT>\TCP平台\MCP\验证MCP.py' --level "$local\123456789\Beyond_Local_Save_Level\1073741843\1073741843.gil" --gia "$local\Beyond_Local_Export\起源一存档.gia" --wpf --http
 ```
 
-[验证文件夹与备份.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.14.0/TCP平台/MCP/验证文件夹与备份.py)、[验证信号编辑.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.14.0/TCP平台/MCP/验证信号编辑.py) 和 [验证复合节点.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.14.0/TCP平台/MCP/验证复合节点.py) 接受一个 GIL 文件路径。它们仅写临时副本。[验证WPF画布.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.14.0/TCP平台/MCP/验证WPF画布.py) 还需给出目标图和节点编号，使用 --help 查看用法。
+[验证文件夹与备份.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.15.0/TCP平台/MCP/验证文件夹与备份.py)、[验证信号编辑.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.15.0/TCP平台/MCP/验证信号编辑.py) 和 [验证复合节点.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.15.0/TCP平台/MCP/验证复合节点.py) 接受一个 GIL 文件路径。它们仅写临时副本。[验证WPF画布.py](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/blob/v1.15.0/TCP平台/MCP/验证WPF画布.py) 还需给出目标图和节点编号，使用 --help 查看用法。
 
-### 1.10.0 的回归范围
+### 1.11.0 的回归范围
 
-[源码测试目录](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/tree/v1.14.0/测试) 中的 GraphRegistry 使用本机 WPF 程序集核对图族。test_graph_families.py、verify_graph_diagnostics.py、verify_native_pins.py 和 验证实时画布.py 分别覆盖协议收发、目录异常与多宿主、类型化常量、WPF 实际画布与重启回读。
+[源码测试目录](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/tree/v1.15.0/测试) 中的 GraphRegistry 使用本机 WPF 程序集核对图族。test_graph_families.py、verify_graph_diagnostics.py、verify_native_pins.py 和 验证实时画布.py 分别覆盖协议收发、目录异常与多宿主、类型化常量、WPF 实际画布与重启回读。
 
 | 验收脚本 | 核验内容 |
 | --- | --- |

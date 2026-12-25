@@ -157,6 +157,9 @@ internal static class NoteStyles
         {
             var data=new Dictionary<string,List<NoteRun>>(Load(true));edit(data);
             if(data.Count==0 && !File.Exists(path))return;
+            // A streamed level may not have a local GIL or a style directory yet.
+            // Resolve the path on read and create its directory only for a write.
+            if (OnlineSession.Enabled) Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try { File.WriteAllBytes(temp,JsonSerializer.SerializeToUtf8Bytes(data));File.Move(temp,path,true);cachedKey=default; }
             finally { if(File.Exists(temp))File.Delete(temp); }
