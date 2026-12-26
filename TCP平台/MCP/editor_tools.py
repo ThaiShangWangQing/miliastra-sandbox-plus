@@ -1,5 +1,7 @@
 """Domain operations exposed by the offline editor adapter."""
 from pathlib import Path
+from collections import OrderedDict
+import atexit
 import hashlib
 import json
 import os
@@ -132,8 +134,88 @@ for _name, _op in OPS.items():
     if _name in workspace_tools.CANVAS_READS:
         _op["canvasProtocol"] = 3
 OPS["graph.export"]["wpfRequiredFor"] = ["png"]
-CACHE={}
-LOCAL_RECEIPTS={}
+class SnapshotCache:
+    # Limit both session count and encoded input size. The decoded Python view
+    # also includes indexes and objects, so the latter is not a process limit.
+    def __init__(self, max_items=4, max_bytes=32*1024**2):
+        self.items=OrderedDict()
+        self.max_items=max_items
+        self.max_bytes=max_bytes
+        self.size=0
+        self.lock=threading.RLock()
+
+    def get(self,key):
+        with self.lock:
+            if key not in self.items:return None
+            self.items.move_to_end(key)
+            return self.items[key][0]
+
+    def pop(self,key,default=None):
+        with self.lock:
+            if key not in self.items:return default
+            value,size=self.items.pop(key)
+            self.size-=size
+            return value
+
+    def put(self,key,value,size):
+        with self.lock:
+            self.pop(key)
+            if size>self.max_bytes:return
+            self.items[key]=(value,size)
+            self.size+=size
+            while len(self.items)>self.max_items or self.size>self.max_bytes:
+                _,(_,cost)=self.items.popitem(last=False)
+                self.size-=cost
+
+
+class LocalReceipts:
+    """Caller holds LOCK. Older writes must still be replayable after eviction."""
+    def __init__(self,max_items=256,max_bytes=2*1024**2):
+        self.recent=OrderedDict()
+        self.max_items=max_items
+        self.max_bytes=max_bytes
+        self.size=0
+        self.db=None
+
+    def put(self,key,value):
+        data=json.dumps(value,ensure_ascii=False,separators=(",",":")).encode()
+        self.recent[key]=data
+        self.size+=len(data)
+
+    def get(self,key):
+        if key in self.recent:return json.loads(self.recent[key])
+        # Spill before the next dispatch. If writing fails, keep the receipt in
+        # RAM and reject the next operation before it can change anything.
+        if self.db is None and len(self.recent)<self.max_items and self.size<=self.max_bytes:return None
+        import sqlite3
+        try:
+            if self.db is None:
+                # An empty filename creates a private temporary database that
+                # SQLite removes on close. No persistent MCP identity or path.
+                db=sqlite3.connect("",isolation_level=None,check_same_thread=False)
+                db.execute("PRAGMA cache_size=-1024")
+                db.execute("CREATE TABLE receipts (id TEXT PRIMARY KEY, response BLOB NOT NULL)")
+                self.db=db
+            while self.recent and (len(self.recent)>=self.max_items or self.size>self.max_bytes):
+                old,data=next(iter(self.recent.items()))
+                self.db.execute("INSERT INTO receipts VALUES(?,?)",(old,data))
+                del self.recent[old]
+                self.size-=len(data)
+            row=self.db.execute("SELECT response FROM receipts WHERE id=?",(key,)).fetchone()
+            return json.loads(row[0]) if row else None
+        except sqlite3.Error as exc:
+            raise Failure("RECEIPT_STORE","无法核对当前进程的幂等回执，请检查临时目录。") from exc
+
+    def close(self):
+        if self.db is not None:self.db.close()
+        self.db=None
+        self.recent.clear()
+        self.size=0
+
+
+CACHE=SnapshotCache()
+LOCAL_RECEIPTS=LocalReceipts()
+atexit.register(LOCAL_RECEIPTS.close)
 LOCK=threading.RLock()
 
 def validate(schema,data):
@@ -159,7 +241,8 @@ def snapshot(instance,expected=None):
     prior=CACHE.get(instance)
     if prior and prior.revision==info["revision"]:return prior
     result=checked(pipe_call(instance,"snapshot",expectedRevision=info["revision"]))
-    view=Snapshot(result);CACHE[instance]=view
+    view=Snapshot(result)
+    CACHE.put(instance,view,sum(len(p["body"]) for p in result["data"]["packets"]))
     return view
 
 def view_result(view,data):
@@ -283,13 +366,15 @@ def handle(name,a):
     if name in {"editor_open","editor_close","editor_blob_write","knowledge_update"} or (
             name=="editor_invoke" and a["operation"]=="graph.export" and a.get("requestId")):
         with LOCK:
-            request=(a.get("session"),a["requestId"]);mark=digest(json.dumps([name,a],sort_keys=True,ensure_ascii=False).encode())
-            if request in LOCAL_RECEIPTS:
-                old,r=LOCAL_RECEIPTS[request]
+            request=digest(json.dumps([a.get("session"),a["requestId"]]).encode())
+            mark=digest(json.dumps([name,a],sort_keys=True,ensure_ascii=False).encode())
+            saved=LOCAL_RECEIPTS.get(request)
+            if saved is not None:
+                old,r=saved
                 if old!=mark:raise Failure("REQUEST_ID_REUSED","请求标识已用于其他参数")
                 return r
             r=dispatch(name,a)
-            if r["status"]=="ok":LOCAL_RECEIPTS[request]=(mark,r)
+            if r["status"]=="ok":LOCAL_RECEIPTS.put(request,(mark,r))
             return r
     return dispatch(name,a)
 

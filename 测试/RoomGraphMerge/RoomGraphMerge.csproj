@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>false</NuGetAudit>
+    <HostSource>../../TCP平台/原生路径还原-CSharp</HostSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(HostSource)/*.cs" Exclude="$(HostSource)/Program.cs;$(HostSource)/RoomService.cs" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+  </ItemGroup>
+</Project>

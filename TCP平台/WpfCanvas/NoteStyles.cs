@@ -107,16 +107,24 @@ internal static class NoteStyles
         return "0";
     }
     private static (string Path,long Stamp,long Size) cachedKey;
-    private static Dictionary<string,List<NoteRun>> cached=[];
+    // The active views keep their own runs. Large embedded images and all the
+    // old versions in the sidecar should not be pinned by the global cache.
+    private static readonly WeakReference<Dictionary<string,List<NoteRun>>> cached=new(null!);
     private static Dictionary<string,List<NoteRun>> Load(bool refresh=false)
     {
         var info=new FileInfo(FileName);
         var key=(info.FullName,info.Exists?info.LastWriteTimeUtc.Ticks:0,info.Exists?info.Length:0);
-        if(refresh || key!=cachedKey){
-            cached=info.Exists?JsonSerializer.Deserialize<Dictionary<string,List<NoteRun>>>(File.ReadAllBytes(info.FullName))??[]:[];
-            cachedKey=key;
+        if(!refresh && key==cachedKey && cached.TryGetTarget(out var items))return items;
+        if(info.Exists)
+        {
+            using var stream = new FileStream(info.FullName,FileMode.Open,FileAccess.Read,
+                FileShare.ReadWrite|FileShare.Delete);
+            items=JsonSerializer.Deserialize<Dictionary<string,List<NoteRun>>>(stream)??[];
         }
-        return cached;
+        else items=[];
+        // Never expose a partially modified dictionary if a write fails.
+        if(!refresh){cached.SetTarget(items);cachedKey=key;}
+        return items;
     }
     private static bool Matches(List<NoteRun>? runs,string text)=>runs!=null &&
         (NoteRun.NativeText(runs)==text ||
@@ -155,13 +163,20 @@ internal static class NoteStyles
         catch(AbandonedMutexException) { }
         try
         {
-            var data=new Dictionary<string,List<NoteRun>>(Load(true));edit(data);
+            var data=Load(true);edit(data);
             if(data.Count==0 && !File.Exists(path))return;
             // A streamed level may not have a local GIL or a style directory yet.
             // Resolve the path on read and create its directory only for a write.
             if (OnlineSession.Enabled) Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
-            try { File.WriteAllBytes(temp,JsonSerializer.SerializeToUtf8Bytes(data));File.Move(temp,path,true);cachedKey=default; }
+            try
+            {
+                using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                    JsonSerializer.Serialize(file,data);
+                File.Move(temp,path,true);
+                cachedKey=default;
+                cached.SetTarget(null!);
+            }
             finally { if(File.Exists(temp))File.Delete(temp); }
         }
         finally {mutex.ReleaseMutex();}

@@ -103,7 +103,8 @@ internal static class LiveRefresh
                 Application.Current.Windows.Cast<Window>().SelectMany(CanvasSelection.Roots)
                     .Any(c=>ReferenceEquals(c.DataContext,tab.Canvas) &&
                         (c.IsMouseCaptureWithin || c.IsKeyboardFocusWithin &&
-                            System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase)))
+                            System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase edit &&
+                            !RoomChat.IsChatInput(edit))))
                 throw CollaborationNotice.Conflict($"节点图 {family}/{id} 正在输入或拖动，已停止刷新。请完成本次输入后重试。");
             var current = tab.Read();
             var requested = item.GetProperty("nativeGraphBase64").GetBytesFromBase64();
@@ -130,7 +131,9 @@ internal static class LiveRefresh
             bool reset=false;
             if (!CanvasMoves.TryPatch(tab.Canvas, current, requested))
                 Load(tab, current, requested,false,out reset);
-            graphs.Add(tab.Report(tab.Read(), "applied",reset));
+            var applied=tab.Read();
+            RoomUi.Connected?.Accepted(tab.Canvas,applied);
+            graphs.Add(tab.Report(applied, "applied",reset));
         }
         return new { graphs };
     }
@@ -161,6 +164,21 @@ internal static class LiveRefresh
         finally { Call(probe, "Recycle"); }
         if (prepare || expected.AsSpan().SequenceEqual(current)) return expected;
         if (CanvasMoves.TryPatch(canvas, current, expected)) return expected;
+        // Rebinding the entire document resets the user's viewport. Keep the
+        // loaded model and use the same native copy and undo path as local edits.
+        if(RoomUi.Connected!=null)
+        {
+            try
+            {
+                OnlineCanvasEdits.ApplyPeer(canvas,model,current,expected);
+                return expected;
+            }
+            catch(Exception ex)
+            {
+                if(!current.AsSpan().SequenceEqual(tab.Read()))throw;
+                EditorEvents.Log("room","RebindRequired",ex.GetBaseException().Message);
+            }
+        }
         var backup = Parse(current);
         var selection=CanvasSelection.Selected(canvas);
         var history = History(canvas);

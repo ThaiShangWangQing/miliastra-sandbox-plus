@@ -81,6 +81,7 @@ internal static class ContentValidation
             var entry = append.Invoke(model, ["内容校验", (Action)(() => Open(window)), false])
                 ?? throw new InvalidOperationException("编辑器未创建校验菜单项");
             Entries.Add(model, entry);
+            RoomUi.Bind(window, model, append);
             startup?.Stop();
             startup = null;
             EditorEvents.Log("validation", "MenuReady");

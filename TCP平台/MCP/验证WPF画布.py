@@ -119,6 +119,23 @@ async def check(client, args, root):
     print("WPF 保存、重开、富文本、校验跳转、导出、还原与原件哈希核对通过")
 
 
+class _TestCalls:
+    """Track the last dynamic WPF port for a private test project only."""
+    def __init__(self, client, directory):
+        self.client, self.directory, self.port = client, directory.resolve(), None
+
+    async def call_tool(self, name, arguments, **options):
+        result = await self.client.call_tool(name, arguments, **options)
+        if name == "editor_open" and arguments.get("openWpf", True) and not result.is_error:
+            row = result.structured_content["data"]
+            if Path(row["levelPath"]).resolve().is_relative_to(self.directory):
+                self.port = int(row["port"])
+        return result
+
+    def __getattr__(self, name):
+        return getattr(self.client, name)
+
+
 async def main(args, runner=check):
     params = StdioServerParameters(command=sys.executable, args=["-I", "-B", "-X", "utf8", str(HERE/"server.py")])
     key = r"Software\miHoYo\BeyondAssistEditor"
@@ -128,16 +145,18 @@ async def main(args, runner=check):
             old = winreg.QueryValueEx(settings, prop)
         except FileNotFoundError:
             old = None
+        calls = None
         try:
             with tempfile.TemporaryDirectory(prefix="offline-wpf-mcp-") as temp:
                 async with Client(params, mode="2026-07-28", read_timeout_seconds=180) as client:
-                    await runner(client, args, Path(temp))
+                    calls = _TestCalls(client, Path(temp))
+                    await runner(calls, args, Path(temp))
         finally:
             try:
-                if winreg.QueryValueEx(settings, prop)[0] == 14893:
+                if calls and calls.port and winreg.QueryValueEx(settings, prop)[0] == calls.port:
                     if old is None:
                         winreg.DeleteValue(settings, prop)
-                    elif old[0] != 14893:
+                    elif old[0] != calls.port:
                         winreg.SetValueEx(settings, prop, 0, old[1], old[0])
             except FileNotFoundError:
                 pass

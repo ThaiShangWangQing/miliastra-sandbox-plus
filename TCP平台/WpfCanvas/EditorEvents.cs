@@ -2,18 +2,47 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Threading.Channels;
 using System.Windows;
 using System.Windows.Threading;
 
 internal static class EditorEvents
 {
-    private static readonly Channel<string> Lines=Channel.CreateUnbounded<string>(new(){SingleReader=true});
+    private static readonly EditorEventBuffer Lines=new();
+    private static volatile bool logging = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BEYOND_OFFLINE_LOGS"));
     private static readonly HashSet<RoutedEvent> Registered=[];
     private sealed class LastEvent { public RoutedEvent? Event; }
     private static readonly ConditionalWeakTable<RoutedEventArgs,LastEvent> Seen=new();
     internal static void Log(string category,string name,string? source=null)
-        => Lines.Writer.TryWrite(JsonSerializer.Serialize(new {utc=DateTime.UtcNow,category,name,source}));
+    {
+        if(logging) Lines.TryWrite(JsonSerializer.Serialize(new {utc=DateTime.UtcNow,category,name,source}));
+    }
+
+    private static async Task WriteEvents(string path)
+    {
+        try
+        {
+            using var file=new StreamWriter(new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.ReadWrite));
+            while(await Lines.WaitAsync())
+            {
+                while(Lines.TryRead(out var line)) await file.WriteLineAsync(line);
+                long count=Lines.TakeDropped();
+                if(count!=0)
+                    await file.WriteLineAsync(JsonSerializer.Serialize(new {utc=DateTime.UtcNow,category="diagnostics",
+                        name="EventsDropped",source=$"日志队列已满，跳过 {count} 条"}));
+                await file.FlushAsync();
+            }
+        }
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"事件日志写入失败：{e.Message}");
+        }
+        finally
+        {
+            logging=false;
+            Lines.Complete();
+            while(Lines.TryRead(out _)) { }
+        }
+    }
 
     internal static async Task Start()
     {
@@ -30,17 +59,10 @@ internal static class EditorEvents
         if(string.IsNullOrEmpty(directory)) return;
         Directory.CreateDirectory(directory);
         string stem=Path.Combine(directory,$"WPF-{DateTime.Now:yyyyMMdd-HHmmss}-{Environment.ProcessId}");
-        var writer=Task.Run(async ()=>{
-            using var file=new StreamWriter(new FileStream(stem+".events.jsonl",FileMode.CreateNew,FileAccess.Write,FileShare.ReadWrite));
-            while(await Lines.Reader.WaitToReadAsync())
-            {
-                while(Lines.Reader.TryRead(out var line)) await file.WriteLineAsync(line);
-                await file.FlushAsync();
-            }
-        });
+        var writer=Task.Run(()=>WriteEvents(stem+".events.jsonl"));
         void Finish()
         {
-            Lines.Writer.TryComplete();
+            Lines.Complete();
             try { writer.Wait(2000); } catch(AggregateException) { }
         }
         // This also covers a managed exit before the launcher has a TCP worker to monitor.
@@ -51,36 +73,43 @@ internal static class EditorEvents
         };
         AppDomain.CurrentDomain.UnhandledException+=(_,e)=>Log("exception","UnhandledException",e.ExceptionObject.ToString());
         var watchers=WatchProject();
-        await app.Dispatcher.InvokeAsync(()=>{
-            app.DispatcherUnhandledException+=(_,e)=>Log("exception","DispatcherUnhandledException",e.Exception.ToString());
-            app.Exit+=(_,e)=>Log("application","Exit",$"applicationExit={e.ApplicationExitCode}");
-            RegisterEvents();
-            var timer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(2)};
-            timer.Tick+=(_,_)=>RegisterEvents();
-            timer.Start();
-            CommentEditor.Install();
-            LoadMonitorLayout.Install();
-            GraphExport.Install();
-            Log("application","Ready",app.GetType().Assembly.FullName);
-        });
-        // Retain the editor's standard diagnostic output alongside the routed-event stream.
-        var native=Path.Combine(AppContext.BaseDirectory,"Log","log.txt");
-        DateTime previous=DateTime.MinValue;
-        while(!app.Dispatcher.HasShutdownStarted)
+        try
         {
-            try {
-                var stamp=File.GetLastWriteTimeUtc(native);
-                if(File.Exists(native) && stamp!=previous)
-                {
-                    using var src=new FileStream(native,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
-                    using var dst=new FileStream(stem+".editor.log",FileMode.Create,FileAccess.Write,FileShare.ReadWrite);
-                    await src.CopyToAsync(dst);
-                    previous=stamp;
-                }
-            } catch(IOException) { }
-            await Task.Delay(1000);
+            await app.Dispatcher.InvokeAsync(()=>{
+                app.DispatcherUnhandledException+=(_,e)=>Log("exception","DispatcherUnhandledException",e.Exception.ToString());
+                app.Exit+=(_,e)=>Log("application","Exit",$"applicationExit={e.ApplicationExitCode}");
+                RegisterEvents();
+                var timer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromSeconds(2)};
+                timer.Tick+=(_,_)=>RegisterEvents();
+                app.Dispatcher.ShutdownStarted+=(_,_)=>timer.Stop();
+                timer.Start();
+                CommentEditor.Install();
+                LoadMonitorLayout.Install();
+                GraphExport.Install();
+                Log("application","Ready",app.GetType().Assembly.FullName);
+            });
+            // Retain the editor's standard diagnostic output alongside the routed-event stream.
+            var native=Path.Combine(AppContext.BaseDirectory,"Log","log.txt");
+            DateTime previous=DateTime.MinValue;
+            while(!app.Dispatcher.HasShutdownStarted)
+            {
+                try {
+                    var stamp=File.GetLastWriteTimeUtc(native);
+                    if(File.Exists(native) && stamp!=previous)
+                    {
+                        using var src=new FileStream(native,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
+                        using var dst=new FileStream(stem+".editor.log",FileMode.Create,FileAccess.Write,FileShare.ReadWrite);
+                        await src.CopyToAsync(dst);
+                        previous=stamp;
+                    }
+                } catch(IOException) { }
+                await Task.Delay(1000);
+            }
         }
-        foreach(var watcher in watchers)watcher.Dispose();
+        finally
+        {
+            foreach(var watcher in watchers)watcher.Dispose();
+        }
     }
 
     private static List<FileSystemWatcher> WatchProject()
@@ -99,15 +128,17 @@ internal static class EditorEvents
         }
         foreach(var (folder,filter,recursive) in folders.Where(x=>Directory.Exists(x.Folder)))
         {
+            FileSystemWatcher? watcher=null;
             try{
-                var watcher=new FileSystemWatcher(folder,filter){IncludeSubdirectories=recursive,
+                watcher=new FileSystemWatcher(folder,filter){IncludeSubdirectories=recursive,
                     NotifyFilter=NotifyFilters.FileName|NotifyFilters.DirectoryName|NotifyFilters.LastWrite|NotifyFilters.Size};
                 FileSystemEventHandler log=(_,e)=>Log("file",e.ChangeType.ToString(),e.FullPath);
                 watcher.Created+=log;watcher.Deleted+=log;watcher.Changed+=log;
                 watcher.Renamed+=(_,e)=>Log("file","Renamed",e.OldFullPath+" → "+e.FullPath);
                 watcher.Error+=(_,e)=>Log("file","WatcherError",e.GetException().Message);
-                watcher.EnableRaisingEvents=true;watchers.Add(watcher);
+                watcher.EnableRaisingEvents=true;watchers.Add(watcher); watcher=null;
             }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){Log("file","WatchFailed",ex.Message);}
+            finally { watcher?.Dispose(); }
         }
         return watchers;
     }

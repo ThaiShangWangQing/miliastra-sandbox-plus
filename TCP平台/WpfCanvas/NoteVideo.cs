@@ -67,7 +67,7 @@ internal static class NoteVideo
             player=new MediaElement
             {
                 LoadedBehavior=MediaState.Manual,
-                UnloadedBehavior=MediaState.Manual,
+                UnloadedBehavior=MediaState.Close,
                 ScrubbingEnabled=true,
                 Stretch=Stretch.Fill,
                 Volume=0,
@@ -91,6 +91,11 @@ internal static class NoteVideo
             if(File.Exists(path))
             {
                 player.Source=new Uri(path,UriKind.Absolute);
+                Unloaded+=(_,_)=>{
+                    started=false;
+                    player.Volume=0;
+                    play.Visibility=Visibility.Visible;
+                };
                 player.MediaOpened+=(_,_)=>{
                     if(player.NaturalVideoWidth>0 && player.NaturalVideoHeight>0)
                         NaturalSize?.Invoke(player.NaturalVideoWidth,player.NaturalVideoHeight);

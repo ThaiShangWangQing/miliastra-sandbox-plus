@@ -58,13 +58,13 @@ internal static class OnlineCanvasEdits
             throw new InvalidDataException("原生模型未接受编辑");
     }
 
-    private sealed record Edit(object Canvas,object Graph,byte[] Before,byte[] After,string[] Selected) : CommentHistory.IChange
+    private sealed record Edit(object Canvas,object Graph,HistorySnapshot Before,HistorySnapshot After,string[] Selected) : CommentHistory.IChange
     {
         public void Restore(bool undo)
         {
             if(!ReferenceEquals(EditorProfile.Graph(Canvas),Graph))
                 throw new InvalidOperationException("目标页签已重建");
-            var body=undo?Before:After;
+            var body=(undo?Before:After).Read();
             var next=Decode(Graph,body);
             try
             {
@@ -78,6 +78,14 @@ internal static class OnlineCanvasEdits
             try { CanvasSelection.RestoreSelection(Canvas,Selected); }
             catch(Exception ex) { EditorEvents.Log("online","RestoreSelection",ex.GetBaseException().Message); }
         }
+    }
+
+    internal static void ApplyPeer(object canvas,object graph,byte[] before,byte[] after)
+    {
+        var history=History(canvas);
+        CommentHistory.CommitRemote(history,"同步协作节点图",
+            new Edit(canvas,graph,new(before),new(after),CanvasSelection.Selected(canvas)),
+            ()=>Call(history,EditorProfile.Get("recordProperty"),graph,Property(graph,"name")));
     }
 
     internal static async Task<object> Apply(JsonElement args,CancellationToken token)
@@ -112,7 +120,7 @@ internal static class OnlineCanvasEdits
             if(!preview && change)
             {
                 var selection=CanvasSelection.Selected(canvas);
-                CommentHistory.CommitRemote(history,"MCP 编辑节点图",new Edit(canvas,graph,before,expected,selection),
+                CommentHistory.CommitRemote(history,"MCP 编辑节点图",new Edit(canvas,graph,new(before),new(expected),selection),
                     ()=>Call(history,EditorProfile.Get("recordProperty"),graph,Property(graph,"name")));
             }
             var response=new {family=target.Document.Family,id=target.Document.Id,canvas=target.Token,

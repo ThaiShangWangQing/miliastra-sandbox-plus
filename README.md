@@ -1,24 +1,32 @@
 # 千星沙箱 Plus
 
+**v1.16.0-beta.2 测试版新增[多人协作](多人协作.md)。** 离线 WPF 顶部菜单可手动发起或加入房间。双方须使用同版 MSP2 客户端，旧版邀请需重新生成。
+
 **Miliastra Sandbox Plus** 为《原神》千星奇域的 WPF 节点图编辑器增加离线存档读写、画布工具、内容校验和 MCP 接口。
 
 [项目功能](#项目功能) · [一键部署](#一键部署到新设备) · [接入 MCP](#接入-mcp) · [使用说明](使用说明.md) · [反馈与贡献](#反馈与贡献)
 
 > 非官方项目，与 miHoYo / HoYoverse 无关。仓库不包含游戏客户端或完整的编辑器程序。部署脚本从本机游戏安装目录复制编辑器，并用游戏提供的 `beyond_pkg_version` 清单校验副本。随仓库提供的辅助数据见[运行数据说明](#随仓库发布的运行数据)。
 
-**[下载千星沙箱 Plus v1.16.0-beta.1 测试版完整包](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.16.0-beta.1)**　适配**国服千星沙箱（WPF 节点图编辑器）7.3.0.49816948**，对应《原神》国服 7.3.0。适用于 Windows 10/11 x64。
+**[下载千星沙箱 Plus v1.16.0-beta.2 测试版完整包](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.16.0-beta.2)**　适配**国服千星沙箱（WPF 节点图编辑器）7.3.0.49816948**，对应《原神》国服 7.3.0。适用于 Windows 10/11 x64。
 
 一个 ZIP 包含离线编辑器扩展、本地 TCP 服务、在线入口、MCP、知识库和运行环境。可直接安装，无需旧版、补丁或 SDK。首次部署从本机的匹配版游戏目录复制编辑器。可在游戏根目录的 `config.ini` 中查看 `wpf_version`。使用千星沙箱 7.2.0.49085326 时请下载 [v1.11.0](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.11.0)。
 
 **这是预发布测试版。** 建议先在关卡副本验证。需要稳定版可下载 [v1.15.0](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.15.0)。
 
-1. 在 [Releases](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.16.0-beta.1) 下载以 `win-x64.zip` 结尾的完整包，对照发布页核对 SHA-256，完整解压到本机新目录。GitHub 自动生成的 Source code 需自行构建。
+1. 在 [Releases](https://github.com/ThaiShangWangQing/miliastra-sandbox-plus/releases/tag/v1.16.0-beta.2) 下载以 `win-x64.zip` 结尾的完整包，对照发布页核对 SHA-256，完整解压到本机新目录。GitHub 自动生成的 Source code 需自行构建。
 2. 双击 **首次部署.cmd**。如果检测到下载标记，查看列出的脚本，确认来源和摘要后再输入 `Y`。设备要求所有脚本签名时请遵循组织策略。详见[下载与脚本排错](使用说明.md#脚本没有数字签名或无法运行)。
 3. 离线使用 **启动编辑器.cmd**。需要在线模式时使用 **启动在线编辑器.cmd**。升级后从新目录重新生成 MCP 配置。
 
 [本版修复与备份恢复](发行说明.md) · [7.3 适配范围和回退](7.3适配说明.md)
 
-### v1.16.0-beta.1 测试版的在线 MCP 与协作编辑
+### 多人实时协作
+
+- **有限协作** 是默认的共享模式。勾选要共享的节点图、信号、脚本、复合节点和结构体，确认自动带入的依赖后再开房。
+- **完全协作** 会发送完整 GIL。仅向可信成员发送邀请，接收者保留独立的本地副本。
+- 在可直连的局域网或专用网络中共享编辑结果。可在画布左下角聊天，遇到冲突时逐项核对，退出前等待最终同步。详见[多人协作指南](多人协作.md)。
+
+### 在线 MCP 与协作编辑
 
 支持原生画布批量编辑、目录、信号、脚本、复合节点和在线备份。查看[在线与离线 MCP 对比](MCP在线与离线对比.md)。
 

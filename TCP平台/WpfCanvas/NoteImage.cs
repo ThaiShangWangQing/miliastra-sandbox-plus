@@ -174,6 +174,8 @@ internal static class NoteImage
                 e.Handled=true;
             };
             MouseEnter+=(_,_)=>Select();
+            // A selected inline can otherwise root its entire document and canvas.
+            Unloaded+=(_,_)=>{ if(ReferenceEquals(selected,this))ClearSelection(); };
         }
         internal void SetNoteRun(NoteRun run)=>Run=run;
         private void AddHandles()

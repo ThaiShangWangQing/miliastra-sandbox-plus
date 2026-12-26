@@ -13,7 +13,7 @@ internal sealed partial class McpControl(LevelEdits level,string levelPath,int p
     internal ConcurrentDictionary<Guid,Sync> Peers {get;}=new();
     private readonly string instance=Guid.NewGuid().ToString("N");
     private readonly SemaphoreSlim gate=new(1,1);
-    private readonly Dictionary<string,(string Hash,JsonObject Result)> receipts=new(StringComparer.Ordinal);
+    private readonly McpReceiptStore receipts=new();
     private sealed class Lease(SemaphoreSlim semaphore):IDisposable { public void Dispose()=>semaphore.Release(); }
     internal async Task<IDisposable> EnterAsync() { await gate.WaitAsync(); return new Lease(gate); }
     private static string Hex(byte[] bytes)=>Convert.ToHexString(bytes).ToLowerInvariant();
@@ -29,6 +29,7 @@ internal sealed partial class McpControl(LevelEdits level,string levelPath,int p
 
     internal async Task RunAsync()
     {
+        using var receiptLifetime=receipts;
         var token=lifetime.Token;
         while(!token.IsCancellationRequested)
         {

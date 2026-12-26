@@ -302,7 +302,7 @@ function New-FileManifest([string]$Label) {
         if (Test-Path -LiteralPath $MANIFEST_FILE) {
             try { $Label = (Get-Content -LiteralPath $MANIFEST_FILE -Raw -Encoding UTF8 | ConvertFrom-Json).version } catch { $Label = $null }
         }
-        if (!$Label) { $Label = '1.16.0-beta.1' }
+        if (!$Label) { $Label = '1.16.0-beta.2' }
     }
     $payload = [ordered]@{ version = $Label; sha256 = $entries }
     # 与项目内其他生成脚本一致：UTF-8 不带 BOM，verify_files.py / update_editor.py 直接按 utf8 读取。

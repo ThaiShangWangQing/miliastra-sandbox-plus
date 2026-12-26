@@ -11,6 +11,8 @@ using System.Windows.Media;
 public static class StartupHook
 {
     private static int initialized;
+    internal static int HistoryLimit => int.TryParse(Environment.GetEnvironmentVariable("BEYOND_HISTORY_LIMIT"),out var steps)
+        ? Math.Clamp(steps,20,4096) : 256;
     public static void Initialize()
     {
         if (Interlocked.Exchange(ref initialized,1)!=0) return;
@@ -25,12 +27,12 @@ public static class StartupHook
             if(extent?.FieldType!=typeof(double) || extent.IsInitOnly)
                 throw new MissingFieldException(settings.FullName,name);
             extent.SetValue(null,(double)float.MaxValue);
-            // The native history keeps only 20 steps and trims older entries on every add.
-            // Remove that cap; the history itself lives in memory only.
+            // CN 7.3 evicts the first native step on overflow. Keep long histories
+            // usable without retaining every graph snapshot for the life of this tab.
             var historyType=Assembly.Load("BeyondEditor").GetType(EditorProfile.Get("historyType"),true)!;
             var limit=historyType.GetField(EditorProfile.Get("historyLimit"),
                 BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic);
-            if(limit?.FieldType==typeof(int) && !limit.IsInitOnly) limit.SetValue(null,int.MaxValue);
+            if(limit?.FieldType==typeof(int) && !limit.IsInitOnly) limit.SetValue(null,HistoryLimit);
         }
         _ = Task.Run(CanvasSelection.Serve);
         _ = Task.Run(EditorEvents.Start);

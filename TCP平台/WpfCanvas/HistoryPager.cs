@@ -15,18 +15,31 @@ using System.Windows.Threading;
 // bound to the history view model. Its template has a ScrollViewer, so long histories
 // scrolled instead of paging. This hooks the context menu itself (not its internal Popup,
 // whose DataContext is not the history model) and swaps the ListBox content for one page.
-// The history header is also rewritten from "22/2147483647" to "22/22".
+// The history header is also rewritten to show the actual number of retained steps.
 internal static class HistoryPager
 {
     private const int PageSize = 8;
     private const double RowHeight = 36;
     private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     private static bool installed;
+    private static readonly DependencyProperty PageProperty=DependencyProperty.RegisterAttached(
+        "HistoryPage",typeof(PagerState),typeof(HistoryPager));
+
+    private static void Detach(ContextMenu? menu)
+    {
+        if(menu?.GetValue(PageProperty) is not PagerState page)return;
+        menu.ClearValue(PageProperty);
+        page.Dispose();
+    }
 
     internal static void Install()
     {
         if (installed) return;
         installed = true;
+        EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.ClosedEvent,
+            new RoutedEventHandler((sender, _) => Detach(sender as ContextMenu)), true);
+        EventManager.RegisterClassHandler(typeof(ContextMenu), FrameworkElement.UnloadedEvent,
+            new RoutedEventHandler((sender, _) => Detach(sender as ContextMenu)), true);
         // A history menu can be reused; attach on both creation and every opening.
         EventManager.RegisterClassHandler(typeof(ContextMenu), FrameworkElement.LoadedEvent,
             new RoutedEventHandler((sender, _) => Attach(sender as ContextMenu)), true);
@@ -43,22 +56,17 @@ internal static class HistoryPager
         {
             try
             {
+                Detach(menu);
+                if (!menu.IsOpen || !menu.IsLoaded) return;
                 var viewModel = menu.DataContext;
                 if (viewModel == null || viewModel.GetType().FullName != EditorProfile.Get("historyViewModel")) return;
                 FixHeader(menu);
                 var list = Find<ListBox>(menu);
                 if (list == null) return;
-                // The same ContextMenu instance is reused. Drop the previous footer so the
-                // page count and selected page are recalculated for the current history.
-                if (list.Tag is PagerState previous)
-                {
-                    if (previous.Footer?.Parent is Panel parent) parent.Children.Remove(previous.Footer);
-                    list.Tag = null;
-                }
                 var items = Snapshot(viewModel);
                 if (items.Count <= PageSize) return;
                 var state = new PagerState(items, list);
-                list.Tag = state;
+                menu.SetValue(PageProperty,state);
                 AttachFooter(list, state);
                 state.Show(state.PageForCurrent());
             }
@@ -133,6 +141,7 @@ internal static class HistoryPager
             {
                 var adorner = new FooterAdorner(list, footer);
                 layer.Add(adorner);
+                state.Layer = layer;
                 state.Adorner = adorner;
                 state.Footer = footer;
             }
@@ -173,8 +182,21 @@ internal static class HistoryPager
             foreach (var found in FindAll<T>(VisualTreeHelper.GetChild(root, i))) yield return found;
     }
 
-    private sealed class PagerState(List<object> items, ListBox host)
+    private sealed class PagerState(List<object> items, ListBox host) : IDisposable
     {
+        private readonly BindingBase? binding=BindingOperations.GetBindingBase(host,ItemsControl.ItemsSourceProperty);
+        private readonly IEnumerable? original=host.ItemsSource;
+        private readonly double maxHeight=host.MaxHeight;
+        public void Dispose()
+        {
+            if (Footer?.Parent is Panel panel) panel.Children.Remove(Footer);
+            if (Adorner!=null) Layer?.Remove(Adorner);
+            if (binding!=null) BindingOperations.SetBinding(host,ItemsControl.ItemsSourceProperty,binding);
+            else host.ItemsSource=original;
+            host.SetCurrentValue(FrameworkElement.MaxHeightProperty,maxHeight);
+            items.Clear();
+        }
+        internal AdornerLayer? Layer;
         internal Adorner? Adorner;
         internal FrameworkElement? Footer;
         internal TextBlock? Label;
@@ -197,7 +219,7 @@ internal static class HistoryPager
             int start = Page * PageSize;
             for (int i = start; i < Math.Min(items.Count, start + PageSize); i++) slice.Add(items[i]);
             host.ItemsSource = slice;
-            host.MaxHeight = slice.Count * RowHeight + 4;
+            host.SetCurrentValue(FrameworkElement.MaxHeightProperty,slice.Count * RowHeight + 4);
             if (Label != null) Label.Text = $"第 {Page + 1} / {Pages} 页";
             if (Previous != null) Previous.IsEnabled = Page > 0;
             if (Next != null) Next.IsEnabled = Page < Pages - 1;

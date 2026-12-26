@@ -1,19 +1,41 @@
 ﻿[CmdletBinding()]
 param(
     [string]$LevelFile,
-    [ValidateRange(1,65535)][int]$Port = 14893,
+    [ValidateRange(0,65535)][int]$Port = 0,
     [string]$Uid,
     [string]$LevelId,
     [switch]$ListLevels,
     [switch]$Example,
     [string]$LogDirectory,
     [switch]$TraceSession=$true,
-    [string]$Editor
+    [string]$Editor,
+    [ValidateRange(1,2147483647)][int]$AfterEditorPid
 )
 $ErrorActionPreference = 'Stop'
+$roomResume = $env:BEYOND_ROOM_RESUME
+if ($roomResume) {
+    # Only the new host needs the one-time invitation. In particular the
+    # bootstrap, WPF worker, Python helpers and diagnostics must not inherit it.
+    [Environment]::SetEnvironmentVariable('BEYOND_ROOM_RESUME',$null,'Process')
+}
 $bundle = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 if (!(Test-Path -LiteralPath (Join-Path $bundle '编辑器\BeyondEditor.exe'))) {
     $bundle = Join-Path $bundle '离线沙箱'
+}
+trap {
+    $reason = $_.Exception.Message
+    if ($roomResume) { $reason = $reason.Replace($roomResume,'[邀请已隐藏]') }
+    try {
+        if (!$LogDirectory) { $LogDirectory=Join-Path $bundle '运行日志' }
+        $folder=[IO.Directory]::CreateDirectory($LogDirectory).FullName
+        $file=Join-Path $folder ("启动失败-{0:yyyyMMdd-HHmmss}-{1}.log" -f (Get-Date),$PID)
+        [IO.File]::WriteAllText($file,$reason,[Text.UTF8Encoding]::new($false))
+        [Console]::Error.WriteLine("启动诊断已写入 $file")
+    } catch { }
+    break
+}
+if (($AfterEditorPid -or $roomResume) -and (!$LevelFile -or $ListLevels -or $Example)) {
+    throw '切换编辑器时请只用 -LevelFile 指定协作关卡。'
 }
 # 环境解析：优先随包运行时，其次本机安装的 Python / .NET（见 TCP平台\环境.ps1）。
 . (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'TCP平台\环境.ps1')
@@ -67,35 +89,51 @@ $LevelFile = (Get-Item -LiteralPath $LevelFile).FullName
 $Editor = (Get-Item -LiteralPath $Editor).FullName
 Assert-BeyondPreloadAssets -EditorDir (Split-Path -Parent $Editor) -Profile (Get-BeyondEditorProfile)
 $serviceExe = (Get-Item -LiteralPath (Join-Path $PSScriptRoot 'bin\r3.25\NativeSession.exe')).FullName
+$canvas = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..\WpfCanvas\bin\r1.16.0\OfflineCanvas.dll')).FullName
 $match = [regex]::Match($LevelFile,'\\([0-9]+)\\Beyond_Local_Save_Level\\',[Text.RegularExpressions.RegexOptions]::IgnoreCase)
 if ($Uid -and $match.Success -and $Uid -ne $match.Groups[1].Value){throw '指定 UID 与存档所在账号不一致'}
 if (!$Uid) {
     if ($match.Success) { $Uid = $match.Groups[1].Value } else { $Uid='1' }
 }
 if ($Uid -notmatch '^[0-9]+$') { throw 'Uid 必须是数字。' }
-# A headless MCP host listens on an ephemeral port. Find that host first
-# instead of creating a second writer on the launcher's default port.
+function Get-BeyondActiveEditor {
+    Get-Process -Name BeyondEditor -ErrorAction SilentlyContinue |
+        Where-Object { $_.Threads.Count -gt 0 -or $_.HandleCount -gt 0 -or $_.MainWindowHandle -ne 0 }
+}
+if ($AfterEditorPid) {
+    # Wait for the old editor to exit normally. Do not terminate it if an
+    # unsaved-changes dialog remains open, or if the user cancels the switch.
+    $until=[DateTime]::UtcNow.AddSeconds(45)
+    do {
+        $pending=@(Get-BeyondActiveEditor | Where-Object { $_.Id -eq $AfterEditorPid -or $_.Path -eq $Editor })
+        if ($pending.Count -eq 0) { break }
+        if ([DateTime]::UtcNow -ge $until) { throw '原编辑器尚未关闭，已取消本次切换。请处理保存提示后重试。' }
+        Start-Sleep -Milliseconds 200
+    } while ($true)
+}
+# Reuse a headless MCP host before asking Windows for a new loopback port.
 $literalFile = [Regex]::Escape($LevelFile)
 $fileArgument = '(?:^|\s)(?:"' + $literalFile + '"|' + $literalFile + ')(?=\s|$)'
 $sameLevel = @(Get-CimInstance Win32_Process -Filter "Name='NativeSession.exe'" |
     Where-Object { $_.CommandLine -and $_.CommandLine -match $fileArgument })
 if ($sameLevel.Count -gt 1) { throw '同一关卡已有多个本地宿主，请核对 editor_sessions 后保留一个写入会话。' }
 if ($sameLevel.Count -eq 1) {
+    if ($roomResume) { throw '协作关卡仍由旧宿主使用，无法交接邀请。请关闭该会话后重新加入。' }
     if ($sameLevel[0].ExecutablePath -ne $serviceExe) { throw '其他版本或目录的宿主已打开此关卡，请先保存并关闭旧实例。' }
     $ports = @(Get-NetTCPConnection -OwningProcess $sameLevel[0].ProcessId -LocalAddress 127.0.0.1 -State Listen -ErrorAction SilentlyContinue)
     if ($ports.Count -ne 1) { throw '已有同关卡宿主，暂时无法确认监听端口。请稍后重试。' }
-    if ($PSBoundParameters.ContainsKey('Port') -and $Port -ne $ports[0].LocalPort) {
+    if ($Port -and $Port -ne $ports[0].LocalPort) {
         throw "此关卡已有宿主，请使用其端口 $($ports[0].LocalPort)。"
     }
     $Port = $ports[0].LocalPort
     Write-Output "复用同一关卡的 TCP 宿主 PID $($sameLevel[0].ProcessId)，端口 $Port。"
 }
-$listener = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+$listener = if ($Port) { Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $Port -State Listen -ErrorAction SilentlyContinue }
 $service = $null
 if ($listener) {
     $existing = Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)"
     if ($existing.ExecutablePath -ne $serviceExe -or !$existing.CommandLine -or $existing.CommandLine -notmatch $fileArgument) {
-        throw "端口 $Port 已被其他服务或关卡占用。"
+        throw "端口 $Port 已被其他服务或关卡占用。请省略 -Port 参数，让系统分配空闲端口。"
     }
     $service = Get-Process -Id $existing.ProcessId
 }
@@ -125,7 +163,7 @@ function Connect-EditorLifetime {
     } finally { $pipe.Dispose(); $worker.Dispose() }
     Write-Output "已连接 127.0.0.1:$Port  TCP PID $ServiceId  WPF PID $EditorId  $LevelFile（退出编辑器将自动关闭此服务）"
 }
-$runningEditor = Get-CimInstance Win32_Process -Filter "Name='BeyondEditor.exe'" | Where-Object ExecutablePath -eq $Editor
+$runningEditor = Get-BeyondActiveEditor | Where-Object Path -eq $Editor
 if ($runningEditor) {
     if ($service) {
         $connected = Get-EditorConnection $service.Id
@@ -134,7 +172,7 @@ if ($runningEditor) {
     throw '请先在已打开的 WPF 编辑器保存并关闭窗口，再运行本命令。'
 }
 # WPF has a per-user singleton. Do not publish an offline port over a live game session.
-if (Get-Process -Name BeyondEditor -ErrorAction SilentlyContinue) {
+if (Get-BeyondActiveEditor) {
     throw '已有其他千星沙箱窗口。请保存并正常关闭后再启动离线编辑器。'
 }
 $gamePort=Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\miHoYo\BeyondAssistEditor' -Name port_h2088097884 -ErrorAction SilentlyContinue
@@ -152,6 +190,8 @@ try {
         $hostStart.Arguments='"'+$LevelFile+'" '+$Port+' --publish-port'
         $hostStart.UseShellExecute=$false
         $hostStart.CreateNoWindow=$true
+        if ($roomResume) { $hostStart.EnvironmentVariables['BEYOND_ROOM_RESUME']=$roomResume }
+        if ($AfterEditorPid) { [void]$hostStart.EnvironmentVariables.Remove('DOTNET_STARTUP_HOOKS') }
         $hostStart.EnvironmentVariables['BEYOND_SESSION_LOGS']=$LogDirectory
         $hostStart.EnvironmentVariables['BEYOND_EDITOR_TRACE']=([int]$TraceSession.IsPresent).ToString()
         $launchUtc=[DateTime]::UtcNow
@@ -169,20 +209,26 @@ try {
                 }
                 throw $reason
             }
-            $ready = Get-NetTCPConnection -OwningProcess $service.Id -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
-            if (!$ready) { Start-Sleep -Milliseconds 200 }
-        } until ($ready -or (Get-Date) -gt $deadline)
-        if (!$ready) { throw '未检测到 TCP 服务监听。' }
+            # The editor port is allocated atomically by Bind(127.0.0.1,0).
+            # Use the host's published value and verify the owning PID. A
+            # collaboration room can own a second listener in this process.
+            $published=Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\miHoYo\BeyondAssistEditor' -Name port_h2088097884 -ErrorAction SilentlyContinue
+            if ($published -gt 0 -and $published -le 65535 -and (!$Port -or $Port -eq $published)) {
+                $ready=Get-NetTCPConnection -OwningProcess $service.Id -LocalAddress 127.0.0.1 -LocalPort $published -State Listen -ErrorAction SilentlyContinue
+                if ($ready) { $Port=[int]$published; break }
+            }
+            Start-Sleep -Milliseconds 200
+        } until ((Get-Date) -gt $deadline)
+        if (!$ready) { throw '未检测到 TCP 服务在本机回环地址监听，请检查运行日志。' }
     }
     # A previous test server may have published a different port.
-    $key='HKCU:\Software\miHoYo\BeyondAssistEditor'
-    New-ItemProperty -LiteralPath $key -Name 'port_h2088097884' -Value $Port -PropertyType DWord -Force | Out-Null
-    $canvas = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..\WpfCanvas\bin\r1.16.0\OfflineCanvas.dll')).FullName
+    [Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\Software\miHoYo\BeyondAssistEditor','port_h2088097884',$Port,[Microsoft.Win32.RegistryValueKind]::DWord)
     $start=[Diagnostics.ProcessStartInfo]::new()
     $start.FileName=$Editor
     $start.WorkingDirectory=Split-Path -Parent $Editor
     $start.Arguments="-autoConnect -sourceapp genshin -sourcepid $($service.Id) -language 2 -uid $Uid -serverName cn_gf01"
     $start.UseShellExecute=$false
+    [void]$start.EnvironmentVariables.Remove('BEYOND_ROOM_RESUME')
     $start.EnvironmentVariables['DOTNET_STARTUP_HOOKS']=$canvas
     $start.EnvironmentVariables['BEYOND_OFFLINE_LEVEL']=$LevelFile
     $start.EnvironmentVariables['BEYOND_OFFLINE_HOST_PID']=$service.Id.ToString()

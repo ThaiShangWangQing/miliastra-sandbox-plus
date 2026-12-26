@@ -89,7 +89,7 @@ public sealed class CommentView : Border
         Loaded+=(_,_)=>Initialize();
         Unloaded+=(_,_)=>Detach();
 
-        DataContextChanged+=(_,_)=>{if(IsLoaded)Dispatcher.BeginInvoke(new Action(Initialize));};
+        DataContextChanged+=(_,_)=>{if(IsLoaded)Dispatcher.BeginInvoke(new Action(()=>{if(IsLoaded)Initialize();}));};
         MouseLeftButtonDown+=(_,e)=>{
             NoteImage.ClearSelection();
             if(e.ClickCount==2){e.Handled=true;ScheduleEdit();}
@@ -418,6 +418,10 @@ public sealed class CommentView : Border
         SetCurrentValue(FrameworkElement.MinWidthProperty,0d);
         SetCurrentValue(FrameworkElement.MinHeightProperty,0d);
         owner=null;anchor=null;host=null;
+        BindingOperations.ClearBinding(this,BodyProperty);
+        BindingOperations.ClearBinding(this,EditingProperty);
+        displayPanel.Children.Clear();
+        current=null;lastPlain="";
     }
     private static object? ParentModel(object model,string name)
     {
@@ -678,14 +682,17 @@ public sealed class CommentView : Border
 internal static class CommentHistory
 {
     private static readonly BindingFlags Any=BindingFlags.Instance|BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
-    private sealed record Entry(WeakReference<object> Step,string Anchor,WeakReference<CommentView> View,
+    private sealed record Entry(string Anchor,WeakReference<CommentView> View,
         double BeforeWidth,double BeforeHeight,double AfterWidth,double AfterHeight,
         List<NoteRun>? BeforeRuns,List<NoteRun>? AfterRuns);
     private sealed class State
     {
-        public Action? Previous;
-        public readonly Dictionary<int,Entry> Entries=[];
-        public readonly Dictionary<int,(WeakReference<object> Step,IChange Change)> RemoteEntries=[];
+        public WeakReference<Action>? Installed;
+        // A native list node leaves the chain when trimmed or when its redo
+        // branch is replaced. Its side data must then be collectible too.
+        public readonly ConditionalWeakTable<object,Entry> Entries=new();
+        public readonly ConditionalWeakTable<object,IChange> RemoteEntries=new();
+        public required FieldInfo Cursor;
         public int Last;
         public bool Inside;
     }
@@ -722,10 +729,8 @@ internal static class CommentHistory
                 using (var transaction = (IDisposable)begin.Invoke(null, [history, name])!) edit();
                 var index = Index(history);
                 if (index != before + 1) throw new InvalidOperationException("编辑器没有记录变更");
-                foreach (var key in state.RemoteEntries.Keys.Where(k => k >= index).ToArray()) state.RemoteEntries.Remove(key);
-                foreach (var key in state.Entries.Keys.Where(k => k >= index).ToArray()) state.Entries.Remove(key);
-                var step = NativeStep(history, index) ?? throw new InvalidOperationException("找不到历史记录");
-                state.RemoteEntries[index] = (new WeakReference<object>(step), change);
+                var step = state.Cursor.GetValue(history) ?? throw new InvalidOperationException("找不到历史记录");
+                state.RemoteEntries.AddOrUpdate(step,change);
                 state.Last = index;
             }
             catch
@@ -780,12 +785,10 @@ internal static class CommentHistory
             finally { state.Inside=false; }
             int index=Index(history);
             if(index!=before+1)throw new InvalidOperationException("编辑器没有记录单独的注释变更");
-            var step=NativeStep(history,index)??throw new InvalidOperationException("找不到历史记录");
+            var step=state.Cursor.GetValue(history)??throw new InvalidOperationException("找不到历史记录");
             if(newText!=null)RenameLast(history,name);
-            foreach (var k in state.RemoteEntries.Keys.Where(k => k >= index).ToArray()) state.RemoteEntries.Remove(k);
-            foreach (var k in state.Entries.Keys.Where(k => k >= index).ToArray()) state.Entries.Remove(k);
-            state.Entries[index]=new(new WeakReference<object>(step),anchor,new WeakReference<CommentView>(view),
-                beforeWidth,beforeHeight,afterWidth,afterHeight,beforeRuns,afterRuns);
+            state.Entries.AddOrUpdate(step,new Entry(anchor,new WeakReference<CommentView>(view),
+                beforeWidth,beforeHeight,afterWidth,afterHeight,beforeRuns,afterRuns));
             state.Last=index;
             EditorEvents.Log("comment","HistoryCommit",$"{name}: slot={index}; index={index}; steps={Count(history)}; before={before}");
         }
@@ -820,56 +823,73 @@ internal static class CommentHistory
     {
         lock (Gate)
         {
-            if (States.TryGetValue(history,out var found)) return found;
-            var state=new State{Last=Index(history)};
             var field=history.GetType().GetField(EditorProfile.Get("historyCallback"),Any)
-                ?? history.GetType().GetFields(Any).FirstOrDefault(f=>f.FieldType==typeof(Action) && !f.IsStatic);
-            state.Previous=field?.GetValue(history) as Action;
-            if(field!=null)
-                field.SetValue(history,new Action(()=>{
-                    state.Previous?.Invoke();
-                    if(state.Inside)return;
-                    state.Inside=true;
-                    try
-                    {
-                        int now=Index(history);
-                        if(now<state.Last) for(int i=state.Last;i>now;i--) Apply(history,state,i,true);
-                        else if(now>state.Last) for(int i=state.Last+1;i<=now;i++) Apply(history,state,i,false);
-                        state.Last=now;
-                    }
-                    catch(Exception ex){EditorEvents.Log("comment","HistoryApplyFailed",ex.GetBaseException().Message);}
-                    finally { state.Inside=false; }
-                }));
-            States.Add(history,state);
+                ?? history.GetType().GetFields(Any).Single(f=>f.FieldType==typeof(Action) && !f.IsStatic);
+            var previous=field.GetValue(history) as Action;
+            if (States.TryGetValue(history,out var found) &&
+                found.Installed?.TryGetTarget(out var callback)==true &&
+                previous?.GetInvocationList().Contains(callback)==true)return found;
+            // In 7.3 the index is a change counter, not a position after
+            // the first eviction. The sole LinkedListNode field is the cursor.
+            var cursor=history.GetType().GetFields(Any).Single(f=>!f.IsStatic &&
+                f.FieldType.IsGenericType && f.FieldType.GetGenericTypeDefinition()==typeof(LinkedListNode<>));
+            var state=new State{Last=Index(history),Cursor=cursor};
+            // Native recycling nulls the callback. Retain the previous handlers
+            // only for the lifetime of the active delegate, not the pooled history.
+            Action handler=()=>{
+                previous?.Invoke();
+                if(state.Inside)return;
+                state.Inside=true;
+                try
+                {
+                    int now=Index(history);
+                    int last=state.Last;
+                    state.Last=now;
+                    if(now!=last) ApplyRange(history,state,last,now);
+                }
+                catch(Exception ex){EditorEvents.Log("comment","HistoryApplyFailed",ex.GetBaseException().Message);}
+                finally { state.Inside=false; }
+            };
+            field.SetValue(history,handler);
+            state.Installed=new WeakReference<Action>(handler);
+            States.AddOrUpdate(history,state);
             return state;
         }
     }
-    private static object? NativeStep(object history,int index)
+    private static void ApplyRange(object history,State state,int last,int now)
     {
-        var list=history.GetType().GetField(EditorProfile.Get("historyEntries"),Any)?.GetValue(history);
-        var step=list?.GetType().GetProperty("Last")?.GetValue(list);
-        int count=Count(history);
-        if(index<1 || index>count)return null;
-        for(int i=count;i>index && step!=null;i--)
-            step=step.GetType().GetProperty("Previous")?.GetValue(step);
-        return step;
+        static object? Link(object node,string key)=>node.GetType().GetProperty(key,Any)?.GetValue(node);
+        object? cursor=state.Cursor.GetValue(history);
+        bool undo=now<last;
+        if(undo)
+        {
+            // Undo already moved the native cursor one node to the left.
+            var list=history.GetType().GetField(EditorProfile.Get("historyEntries"),Any)?.GetValue(history);
+            cursor=cursor!=null ? Link(cursor,"Next") : list==null ? null : Link(list,"First");
+        }
+        int count=Math.Min(Count(history),Math.Abs(now-last));
+        if(cursor==null || count==0)return;
+        if(count==1){Apply(state,cursor,undo?last:now,undo);return;}
+        var steps=new Stack<object>(count);
+        for(int i=0;i<count && cursor!=null;i++)
+        {
+            steps.Push(cursor);
+            cursor=Link(cursor,undo?"Next":"Previous");
+        }
+        while(steps.TryPop(out var step))
+        {
+            Apply(state,step,undo?last:last+1,undo);
+            last+=undo?-1:1;
+        }
     }
-    private static void Apply(object history,State state,int index,bool undo)
+    private static void Apply(State state,object step,int index,bool undo)
     {
-        if(state.RemoteEntries.TryGetValue(index,out var change))
+        if(state.RemoteEntries.TryGetValue(step,out var change))
         {
-            // A local edit after Undo reuses the index of the discarded redo branch.
-            if(change.Step.TryGetTarget(out var step) && ReferenceEquals(NativeStep(history,index),step))
-                change.Change.Restore(undo);
-            else state.RemoteEntries.Remove(index);
+            change.Restore(undo);
             return;
         }
-        if(!state.Entries.TryGetValue(index,out var entry))return;
-        if(!entry.Step.TryGetTarget(out var localStep) || !ReferenceEquals(NativeStep(history,index),localStep))
-        {
-            state.Entries.Remove(index);
-            return;
-        }
+        if(!state.Entries.TryGetValue(step,out var entry))return;
         if(entry.BeforeRuns!=null && entry.AfterRuns!=null)
         {
             var runs=undo?entry.BeforeRuns:entry.AfterRuns;

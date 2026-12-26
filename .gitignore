@@ -47,3 +47,7 @@ Thumbs.db
 /数据/blobs/
 /数据/在线注释/
 运行日志/
+
+# 仅保留在当前设备的协作副本与系统缓存
+/协作副本/
+/Microsoft/Windows/PowerShell/ModuleAnalysisCache

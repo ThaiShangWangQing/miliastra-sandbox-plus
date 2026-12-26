@@ -88,17 +88,17 @@ def main(args):
         copy(kb/"active.json",target/"active.json")
     if (SOURCE.parent/"docs").is_dir():tree(SOURCE.parent/"docs",out/"docs")
     for name in ("check-scripts.cmd","部署.cmd","生成MCP配置.cmd","启动在线编辑器.cmd","启动在线编辑器.ps1","在线使用说明.md","首次部署.cmd","发行说明.md","7.3适配说明.md","start.ps1","启动编辑器.cmd","生成MCP配置.ps1","部署.ps1","update_editor.py","verify_files.py",
-                 "使用说明.md","README.md","MCP在线与离线对比.md","发行说明.md","LICENSE","THIRD_PARTY_NOTICES.md"):
+                 "使用说明.md","README.md","MCP在线与离线对比.md","多人协作.md","发行说明.md","LICENSE","THIRD_PARTY_NOTICES.md"):
         if (SOURCE.parent/name).is_file():
             copy(SOURCE.parent/name,out/name)
-    (out/"release.json").write_text(json.dumps({"version":"1.16.0-beta.1","scope":"local","platform":"windows-x64",
+    (out/"release.json").write_text(json.dumps({"version":"1.16.0-beta.2","scope":"local","roomProtocol":2,"platform":"windows-x64",
         "wpfVersion":"7.3.0.49816948","start":"启动编辑器.cmd","onlineStart":"启动在线编辑器.cmd"},ensure_ascii=False,indent=1),"utf8")
     manifest={}
     for f in sorted(out.rglob("*")):
         rel=f.relative_to(out)
         if f.is_file() and f!=out/"文件清单.json" and rel.parts[0]!="运行日志" and rel.parts[:2]!=("编辑器","Log"):
             with f.open("rb") as stream:manifest[f.relative_to(out).as_posix()]=hashlib.file_digest(stream,"sha256").hexdigest()
-    (out/"文件清单.json").write_text(json.dumps({"version":"1.16.0-beta.1","sha256":manifest},ensure_ascii=False,indent=1),"utf8")
+    (out/"文件清单.json").write_text(json.dumps({"version":"1.16.0-beta.2","sha256":manifest},ensure_ascii=False,indent=1),"utf8")
     print(out)
 
 if __name__=="__main__":

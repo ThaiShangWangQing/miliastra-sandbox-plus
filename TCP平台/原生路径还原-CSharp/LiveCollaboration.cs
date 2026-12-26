@@ -89,7 +89,8 @@ internal sealed partial class McpControl
 
     // Merge only open graphs that this transaction actually changes. Never flush
     // an unrelated tab, and never silently remove a tab under a person editing it.
-    private async Task<byte[]> MergeLive(LiveEdit live,byte[] original,byte[] candidate,JsonObject result)
+    private async Task<byte[]> MergeLive(LiveEdit live,byte[] original,byte[] candidate,JsonObject result,
+        RoomResolution.Plan? room=null,RoomResolution.Move[]? mappings=null)
     {
         if (Peers.IsEmpty || EditorLifetime.ConnectedEditor is not {} editor ||
             original.AsSpan().SequenceEqual(candidate)) return candidate;
@@ -121,7 +122,20 @@ internal sealed partial class McpControl
                 initial=Wire.Edit(prior,1,_=>projected);
             }
             var manual = LevelEdits.MergeVisibleGraph(prior,initial,observed);
-            var combined = GraphMerge.Merge(prior,manual,proposed);
+            string label=$"g/{key.Family}/{key.Id}";
+            List<RoomResolution.Move>? displaced=null;
+            if(mappings!=null && mappings.Any(m=>m.key==label))
+            {
+                var ids=mappings.Where(m=>m.key==label).ToDictionary(m=>ulong.Parse(m.from),m=>ulong.Parse(m.to));
+                var expanded=RoomGraphMerge.ExpandRemap(manual,ids,proposed);
+                displaced=expanded.Where(p=>!ids.ContainsKey(p.Key)).Select(p=>
+                    new RoomResolution.Move(label,"本机",p.Key.ToString(),p.Value.ToString())).ToList();
+                manual=RoomGraphMerge.Remap(manual,expanded);
+                prior=RoomGraphMerge.Remap(prior,ids);
+            }
+            var combined = room==null?GraphMerge.Merge(prior,manual,proposed):
+                room.Graph($"g/{key.Family}/{key.Id}",prior,manual,proposed);
+            if(displaced!=null)room!.Remapped.AddRange(displaced);
             var inner=Wire.One(combined,1);
             live.Projected[key]=await Project(live.Pid,key,inner,body);
             if (!manual.AsSpan().SequenceEqual(prior))

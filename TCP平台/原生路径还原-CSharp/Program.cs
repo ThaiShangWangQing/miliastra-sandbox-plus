@@ -59,9 +59,18 @@ catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or Inv
     level.RecoveryError = ex.Message;
 }
 using var server = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-server.Bind(new IPEndPoint(IPAddress.Loopback,port));
+try
+{
+    server.Bind(new IPEndPoint(IPAddress.Loopback,port));
+    server.Listen(1);
+}
+catch(SocketException error)
+{
+    string hint=port==0 ? "请检查系统的本地 TCP 连接配置。" : "请省略 -Port 参数，让 Windows 分配空闲端口。";
+    Console.Error.WriteLine($"本机 TCP 监听失败 127.0.0.1:{port}（Socket {error.NativeErrorCode}）。{error.Message} {hint}");
+    return 3;
+}
 int actualPort = ((IPEndPoint)server.LocalEndPoint!).Port;
-server.Listen(1);
 if (args.Length == 3)
     Registry.SetValue(@"HKEY_CURRENT_USER\Software\miHoYo\BeyondAssistEditor","port_h2088097884",actualPort,RegistryValueKind.DWord);
 Console.WriteLine(actualPort);
@@ -69,6 +78,7 @@ using var shutdown = new CancellationTokenSource();
 var lifetime = EditorLifetime.FollowAsync(shutdown);
 var control=new McpControl(level,Path.GetFullPath(args[0]),actualPort,shutdown);
 var controlTask=control.RunAsync();
+var roomTask=new RoomService(control,Path.GetFullPath(args[0]),shutdown.Token).Run();
 var backupsTask=Task.Run(()=>level.MaintainBackups(shutdown.Token));
 var clients = new List<(Socket Socket, Task Session)>();
 try
@@ -93,6 +103,7 @@ if (await Task.WhenAny(drained,Task.Delay(2000))!=drained)
 await drained;
 await lifetime;
 await controlTask;
+await roomTask;
 await backupsTask;
 return 0;
 
@@ -102,7 +113,7 @@ async Task Serve(Socket socket)
     bool ready = false;
     byte[] revision = [];
     ulong callbackSeq=0;
-    var replies=new Dictionary<ulong,(byte[] Request,byte[] Reply)>();
+    using var replies=new SessionReceiptStore();
     var published=new Dictionary<(ulong Family,ulong Id),byte[]>();
     var clientView=new Dictionary<(ulong Family,ulong Id),byte[]>();
     var definitionSync=new LevelEdits.DefinitionSync();
@@ -283,9 +294,11 @@ async Task Serve(Socket socket)
             else if(cmd==1018)
             {
                 var seq=Wire.Num(body,1);
-                if(replies.TryGetValue(seq,out var cached) && body.AsSpan().SequenceEqual(cached.Request))
+                string sequence=seq.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var requestHash=System.Security.Cryptography.SHA256.HashData(body);
+                if(replies.Read(sequence) is {} cached && requestHash.AsSpan().SequenceEqual(cached.AsSpan(0,32)))
                 {
-                    await Send(stream,1019,cached.Reply);
+                    await Send(stream,1019,cached[32..]);
                     continue;
                 }
                 string service=Wire.Text(body,2),method=Wire.Text(body,3);
@@ -398,7 +411,7 @@ async Task Serve(Socket socket)
                     Console.Error.WriteLine($"{service}.{method}: {ex.Message}");
                 }
                 byte[] ack=success ? Wire.Join(Wire.UInt(1,seq),Wire.UInt(2,1)) : Wire.UInt(1,seq);
-                replies[seq]=(body,ack);
+                replies.Put(sequence,Wire.Join(requestHash,ack));
                 await Send(stream,1019,ack);
             }
         }
